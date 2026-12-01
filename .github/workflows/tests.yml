@@ -35,6 +35,9 @@ jobs:
       # No pip install on purpose: both suites are stdlib-only and inject every
       # source function, so there is nothing to download, no network to flake on
       # and no dependency version that can drift into a red build.
+      - name: Guard tests - fallback takeover gate
+        run: python3 -B tests/test_fallback_gate.py
+
       - name: Guard tests - fetch pipeline
         run: python3 tests/test_guards.py
 

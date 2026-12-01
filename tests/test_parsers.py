@@ -556,6 +556,16 @@ for title in ['曝光：AI 编程助手网站 ahefi.com 实为木马分发器', 
               '【阶跃星辰】送点阶跃星辰token（已送出）']:                      # 已送出 = stale
     check(not mod.is_relevant_title(title), 'a non-freebie the old gate admitted is now rejected', title)
 
+# 发放完成与尚未发放要分开，已结束判据也负责清理旧库存。
+for title in ['[已发放]送个维多利亚邀请码，回复中谈谈你最近在搞什么运动',
+              '公益站送100刀（已发放）', '送5亿token，已发完']:
+    check(mod.ended_title({'title': title}) and not relevant(title),
+          '发放完成的活动不再进入福利列表', title)
+for title in ['公益站额度尚未发放，明天送100刀',
+              '【明天结束】公益站注册送100刀', '公益站额度正在发放，免费领100刀']:
+    check(not mod.ended_title({'title': title}) and relevant(title),
+          '尚未完成或将来结束的活动仍然有效', title)
+
 # 问句否决带条件：问号收尾本身不是否决理由 —— 中文论坛爱用问号做修辞，
 # 这两条都是真发放帖，一律否决会漏抓（实测就是这么误伤后才改成带条件判定）。
 for title in ['【RelayFor】再发点999刀CDK？', '免费送gpt额度没人要吗？',

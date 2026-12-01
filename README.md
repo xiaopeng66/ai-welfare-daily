@@ -1,6 +1,6 @@
 # AI 福利日报
 
-聚合六个中文论坛的 **AI 中转站 / 公益站 / 额度福利**帖，每小时自动抓取、去重、打标，生成一个纯静态页面发布到 GitHub Pages —— 无后端、无数据库、无人工。
+聚合七个中文论坛的 **AI 中转站 / 公益站 / 额度福利**帖，每小时自动抓取、去重、打标，生成一个纯静态页面发布到 GitHub Pages —— 无后端、无数据库、无人工。
 
 **在线访问：** https://xiaopeng66.github.io/ai-welfare-daily/
 
@@ -10,6 +10,7 @@
 
 | 站点 | 抓取范围 |
 |------|----------|
+| linux.sb | 首页、福利放送、推广、抽奖、发卡；2026-11-27 恢复采集 |
 | baipiao.org | 全站最新 |
 | nodeloc.com | 全站最新、抽奖福利 |
 | vibex.iflow.cn | 补给站 |
@@ -24,7 +25,7 @@
 > sb.sb 的列表行时间是「最后回复」，不能当发布时间；`fetch_sb()` 只为过闸门的
 > 候选逐条请求主题页，取楼主头部的 `.post-time`（与页面 JSON-LD 的
 > `datePublished` 一致）。大陆直连会拿到区域封锁页（HTTP 200），所以本机腿依赖
-> FlClash；GitHub runner 侧暂未启用（`SB_ENABLED=0`），见 RULES.md。
+> FlClash；GitHub runner 侧已恢复采集（`SB_ENABLED=1`），被区域封锁时保留旧数据，见 RULES.md。
 
 ## 站点功能
 
@@ -48,6 +49,7 @@ python3 fetch.py -o data/topics.jsonl                            # 抓取（含�
 python3 fetch.py -o data/topics.jsonl --content-limit 0          # 只抓取、不抓正文
 python3 fetch.py -o data/topics.jsonl --content-stealth-limit 0  # 不抓 linux.do 的正文（免隐身浏览器）
 python3 generate.py -i data/topics.jsonl -o docs/index.html      # 生成页面
+```
 
 `tests/test_content.py` 覆盖正文层（解析 + offer 判定 + 预算/缓存），离线可跑。
 
@@ -75,9 +77,9 @@ docs/index.html      生成的站点（GitHub Pages 直接服务这个目录）
 
 - **Windows 计划任务**（主）：住宅 IP，每小时（任务每 30 分钟触发，但两条腿只在 `:37 ±6` 窗口轮跑，与推荐页同轮次、同一次提交），包含 linux.do。
 - **Hermes cron**（兜底）：无登录会话时接替计划任务，每小时 :30；窗口内轮次超过 75 分钟没出现才补跑两条腿。
-- **GitHub Actions**（兜底）：每 6 小时，不依赖本机开机，但跳过 linux.do。
+- **GitHub Actions**（兜底）：每小时 `:17` 检查，不依赖本机开机，但跳过 linux.do。页面不足 3 小时即轻量结束；达到阈值才运行离线测试、重新确认远端仍停更，再抓取、生成和提交。GitHub 定时调度可能延迟或丢弃，不能保证一小时内接管。
 
-三者错峰运行，靠互斥锁与 rebase 串行化，同一时刻只会有一个在写。
+本机两条触发链共享发布锁；Actions 的互斥组只约束云端工作流，不锁住本机。停更门和接管前复查用于减少多写者，发布器仍需处理分支前进与产物冲突。
 
 ## 免责声明
 
