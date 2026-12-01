@@ -179,6 +179,16 @@ check(mod.ended_title({'title': '公益站 A（已结束）'}) and mod.ended_tit
 check(not mod.ended_title({'title': '【明天结束】CUN.AI 首充 $66 拿 Claude'}),
       'ended_title() 不误杀「明天结束」这类未来时')
 
+print('\n== 已发放标记同时清理库存与本轮改题 ==')
+_sent_title = '[已发放]送个维多利亚邀请码，回复中谈谈你最近在搞什么运动'
+_sent = topic(120175, 'https://www.nodeloc.com/t/120175', _sent_title)
+_live_code = topic(120175, _sent['url'], '送个维多利亚邀请码')
+for _stored, _fresh in (([_sent, _other], []), ([_live_code, _other], [_sent])):
+    _sent_run = run(_stored, {'fetch_nodeloc': lambda *a, **k: _fresh,
+                             'fetch_linuxsb': lambda *a, **k: [_other]})
+    check(_sent_run['code'] == 0 and [r['id'] for r in _sent_run['rows']] == ['1002'],
+          '已发放的库存或改题行被删除，其他活帖保留', [r['id'] for r in _sent_run['rows']])
+
 print('\n== partial failure keeps cached rows, and is reported ==')
 store = [topic(1001, 'https://linux.sb/topic/1001', '公益站 A'),
          topic(1002, 'https://linux.sb/topic/1002', '公益站 B')]

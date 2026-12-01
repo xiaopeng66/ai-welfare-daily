@@ -2,15 +2,12 @@ name: Daily Welfare Update
 
 on:
   schedule:
-    # 兜底用，不是主节奏：linux.do 在 CI 里被关掉了（数据中心 IP 会被 429），
-    # 所以这条路径抓到的是与家宽侧相同的四源结果，真正带 linux.do 的完整抓取
-    # 只能在家宽上跑（Windows 任务每 30 分钟 :07/:37 + Hermes cron 每小时 :30）。
-    # 保持 6 小时一次只为兜底；**常规写者只有家宽那条腿** —— 下面的"停更门"会让
-    # 平时的轮次只跑离线套件、不碰 git（单写者原则，2026-10-18 分叉死锁的根治）。
-    #
-    # 刻意选 01:00 UTC（北京 09:00）以外的位置：GitHub 官方说明 schedule 在高负载时
-    # 会被延迟，且"每小时整点"是最堵的时段；实测这条 cron 曾连续多日延迟 3h45m~5h30m。
-    - cron: '17 */6 * * *'
+    # Hourly lightweight check, not the normal publishing cadence: linux.do
+    # remains residential-only. A fresh page needs only checkout + the gate;
+    # CI installs tools, tests and fetches only after >= 3 hours without a bake.
+    # Minute 17 avoids the busy top of the hour; GitHub may still delay or drop
+    # scheduled runs, so this is not an hourly delivery guarantee.
+    - cron: '17 * * * *'
   workflow_dispatch:  # 允许手动触发
     inputs:
       force:
@@ -18,13 +15,10 @@ on:
         type: boolean
         default: false
 
-# The Windows scheduled task (\hermes-merged-publish, every 30 minutes) and the
-# Hermes cron job (hourly on the half hour) run the same merged publisher
-# (merge_publish.py) on a residential IP: it runs the main-site and promo-page
-# legs in parallel, then commits and pushes both legs' output in ONE commit.
-# merge_publish.py owns all git operations, so the two legs never race for
-# .git/index.lock. They all share one `concurrency` group so interleaving is
-# absorbed by the pull --rebase below instead of racing for the branch.
+# This group serializes this Actions workflow only; it does not lock the
+# residential publisher. The age gate and post-preflight remote recheck reduce
+# overlapping writes; the existing push/rebase recovery handles the remaining
+# race if another publisher advances the branch after the recheck.
 concurrency:
   group: daily-welfare-update
   cancel-in-progress: false
@@ -51,8 +45,8 @@ jobs:
       SB_ENABLED: "1"
       # linux.sb 对 GitHub runner（数据中心 IP）回 403/5xx（2026-11-24 23:56 UTC
       # 实测 5 个列表端点全 403；同日下午源站 Cloudflare 520）。CI 只是兜底哨兵，
-      # 主写者是本地腿：把 403/429/5xx 记成警告而不是失败，避免本地健康时每 6 小时
-      # 红一次并给订阅者发邮件。缓存行照常保留；源站恢复后下一轮自动恢复抓取。
+      # 主写者是本地腿：把 403/429/5xx 记成警告而不是失败，避免兜底时因封锁变红。
+      # 缓存行照常保留；源站恢复后下一轮自动恢复抓取。
       CI_TOLERATE_BLOCK: "1"
     steps:
       # Pinned to commit SHAs: a moving major tag lets an upstream force-push
@@ -66,7 +60,18 @@ jobs:
           # shallow clone cannot do reliably.
           fetch-depth: 0
 
+      # The image's Python is enough for this stdlib-only gate. Do not install
+      # runtimes or run the offline suites while the committed page is fresh.
+      # Missing/invalid/future PICK_BAKED_AT fails open; force is manual takeover.
+      - name: Single-writer gate (take over only if the site went stale)
+        id: stale
+        env:
+          FORCE: ${{ inputs.force || 'false' }}
+        run: |
+          python3 -B tools/fallback_gate.py docs/index.html
+
       - name: Set up Python
+        if: steps.stale.outputs.stale == '1'
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
         with:
           python-version: '3.12'
@@ -81,65 +86,18 @@ jobs:
       # fresh failure surface on every scheduled run. Flip the env var back to
       # "1" and this step comes back automatically.
       - name: Install scraper deps (Cloudflare-protected sources)
-        if: env.LINUXDO_ENABLED != '0'
+        if: steps.stale.outputs.stale == '1' && env.LINUXDO_ENABLED != '0'
         run: |
           pip install "scrapling[fetchers]==0.4.8"
           scrapling install
 
       - name: Set up Node
+        if: steps.stale.outputs.stale == '1'
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
         with:
           node-version: '22'
 
-      # 单写者门（2026-10-18 凌晨事故的根治）：本机计划任务每小时更新，这里**平时
-      # 不再提交**，只在页面确实停更（生成时刻距今 ≥3 小时 = 本地腿连续 3 轮没成功 /
-      # 机器离线）时才接管。两个写者同时提交同一批生成物 ⇒ push 非快进 + rebase 在
-      # 产物文件上冲突 ⇒ 连红告警、站点停更（2026-10-18 01:43 就是）。
-      # 判据 = 页内 PICK_BAKED_AT（生成时刻，epoch 秒）：不依赖 git 历史，
-      # 也正好就是"线上那一版的年龄"；读不到时按停更处理（fail-open 到发布侧）。
-      # 手动应急：Actions 里 dispatch 本工作流、force 勾 true。
-      - name: Single-writer gate (take over only if the site went stale)
-        id: stale
-        env:
-          FORCE: ${{ inputs.force || 'false' }}
-        run: |
-          # 接管必须**可见**（2026-10-23 审计 P0-3）：CI 替本地腿发页面是"修复"，
-          # 但静默修复会让人以为本地那条链一直健康 —— 所以接管时打 warning 注解、
-          # 写 step summary，并在提交信息里带 [fallback]。
-          if [ "$FORCE" = "true" ]; then
-            echo "stale=1" >> "$GITHUB_OUTPUT"
-            echo "mode=manual" >> "$GITHUB_OUTPUT"
-            echo "::warning::手动 force=true → 本轮由 CI 接管抓取与提交（不是自动兜底）"
-            echo "手动 force=true → 跳过停更检查，本轮接管抓取与提交"
-            exit 0
-          fi
-          baked=$(grep -o 'const PICK_BAKED_AT=[0-9]*' docs/index.html | head -1 | cut -d= -f2)
-          if [ -z "$baked" ]; then
-            echo "stale=1" >> "$GITHUB_OUTPUT"
-            echo "mode=unreadable" >> "$GITHUB_OUTPUT"
-            echo "::warning::读不到 PICK_BAKED_AT（页面结构变了？）→ 按停更处理，本轮 CI 接管"
-            echo "!! 读不到 PICK_BAKED_AT（页面结构变了？）→ 保守起见按停更处理"
-            exit 0
-          fi
-          age=$(( $(date -u +%s) - baked ))
-          if [ "$age" -lt 10800 ]; then
-            echo "stale=0" >> "$GITHUB_OUTPUT"
-            echo "mode=fresh" >> "$GITHUB_OUTPUT"
-            echo "提交版页面 ${age}s 前刚生成（< 3 小时）→ 本地腿在干活，本轮只跑离线套件、不提交"
-          else
-            echo "stale=1" >> "$GITHUB_OUTPUT"
-            echo "mode=stale" >> "$GITHUB_OUTPUT"
-            echo "::warning::页面已停更 ${age}s（≥ 3 小时）→ 本地腿沉默，本轮由 CI 兜底接管（提交信息带 [fallback]）"
-            {
-              echo "### ⚠️ CI 兜底接管"
-              echo ""
-              echo "页面已停更 ${age}s（≥ 3 小时）：本地那条腿已经不在更新，本轮由 CI 抓取并提交。"
-              echo "**本地管线需要人看一眼**（计划任务被丢弃 / 机器离线 / 连续失败）。"
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "页面已停更 ${age}s（≥ 3 小时）→ 本地腿沉默，本轮接管抓取与提交"
-          fi
-
-      # Pre-flight: all four suites are hermetic (no network, every source
+      # Pre-flight: all seven suites are hermetic (no network, every source
       # injected) and cover the "do not lose data | do not garble the page"
       # paths - including the parsers, whose fixtures encode the markup
       # anomalies that silently dropped rows and mis-paired timestamps, and the
@@ -147,7 +105,9 @@ jobs:
       # only runs after the push, so without it a garbled page is already live.
       # Fail closed here rather than let such a run write anything.
       - name: Guard tests (offline)
+        if: steps.stale.outputs.stale == '1'
         run: |
+          python3 -B tests/test_fallback_gate.py
           python3 tests/test_guards.py
           python3 tests/test_parsers.py
           python3 tests/test_site.py
@@ -156,31 +116,43 @@ jobs:
           python3 tests/test_featured.py
           node tests/test_page_js.mjs
 
-      - name: Fetch topics from linux.sb
+      # The local publisher may recover during the expensive setup/tests. Read
+      # the remote page now, not the old checkout. No cross-machine lock exists.
+      # A failed fetch/show aborts before any generation or commit.
+      - name: Recheck remote page before takeover
+        id: takeover
         if: steps.stale.outputs.stale == '1'
+        env:
+          FORCE: ${{ inputs.force || 'false' }}
         run: |
+          git fetch origin main:refs/remotes/origin/main
+          remote_page=$(git show origin/main:docs/index.html)
+          printf '%s' "$remote_page" | python3 -B tools/fallback_gate.py -
+
+      - name: Fetch topics
+        id: fetch
+        if: steps.takeover.outputs.stale == '1'
+        run: |
+          # Reuse the latest business snapshots, not the stale checkout, while
+          # keeping the code which passed preflight. Stage no unrelated paths.
+          git restore --source=origin/main -- data/topics.jsonl data/featured.jsonl data/featured-report.jsonl docs/index.html
           python3 fetch.py -o data/topics.jsonl
 
       - name: Generate static site
-        if: steps.stale.outputs.stale == '1'
+        if: steps.takeover.outputs.stale == '1'
         run: |
           python3 generate.py -i data/topics.jsonl -o docs/index.html
 
       - name: Commit and push
-        if: steps.stale.outputs.stale == '1'
+        if: steps.takeover.outputs.stale == '1'
         env:
-          MODE: ${{ steps.stale.outputs.mode }}
+          MODE: ${{ steps.takeover.outputs.mode }}
         run: |
           git config --global user.name "ai-welfare-daily-bot"
           git config --global user.email "bot@users.noreply.github.com"
-          # Stage the whole tree here, unlike run-update.ps1 which stages only
-          # data docs. The asymmetry is deliberate: this checkout is ephemeral
-          # and holds nothing but this job's output, so `-A` guarantees the tree
-          # is clean for the rebase below (an unstaged tracked file makes it
-          # refuse, and then the autostash cannot be reapplied). On the user's
-          # machine the tree can hold unrelated edits, so the PS1 stages only
-          # what the run itself produced.
-          git add -A
+          # Only publish the business snapshots. Tests, caches and incidental
+          # runner files must not become part of a fallback update.
+          git add -- data/topics.jsonl data/featured.jsonl data/featured-report.jsonl docs/index.html
           git status --short
           if git diff --cached --quiet; then
             echo "No changes to commit"
@@ -193,14 +165,13 @@ jobs:
             suffix=" [fallback]"
           fi
           git commit -m "chore: daily welfare update $(date +%Y-%m-%d)${suffix}"
-          # The residential pipeline (Windows task :07/:37, Hermes cron :30) is
-          # far more frequent than this 6-hourly run, so the branch can move
-          # between our commit and our push.
+          # The residential publisher is not covered by Actions concurrency;
+          # the branch can still move between the recheck and our push.
           if git push; then
             echo "push ok"
           else
             echo "push rejected - rebasing onto origin and retrying once"
-            git fetch origin main
+            git fetch origin main:refs/remotes/origin/main
             if git rebase origin/main && git push; then
               echo "push ok after rebase"
             else
@@ -221,7 +192,7 @@ jobs:
       # Runs last so a partial fetch still publishes good data, but marks the
       # build red so the failure is not silently swallowed.
       - name: Report partial fetch
-        if: always()
+        if: always() && steps.fetch.outcome != 'skipped' && steps.fetch.outcome != ''
         run: |
           if [ -f data/.fetch_errors ]; then
             echo "::error::Partial fetch - some sources failed, cached data kept:"
