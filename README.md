@@ -37,6 +37,8 @@
 - **全站北京时间**：跨时区访问时日期分组与卡片时间一致。
 - **匹配度**：标题关键词的机械匹配分，不代表推荐或背书。
 - **纯静态单文件**：无 CDN、无框架、无外部依赖，可直接离线打开。
+- **精选项目**：赠送/抽奖/免费三板块；额度单位统一，明确截止或上架15天到期即下架。倒计时与上新标签按当前时间计算，同源校时失败不阻塞浏览。
+- **失效联动**：明确结束或404/410的原帖不再借旧缓存留在精选；有同活动的有效替补就换原帖，不重置上架日。窗口淘汰、缺正文或临时标题身份变化都不会单独触发下架。
 
 ## 使用方式
 
@@ -52,6 +54,8 @@ python3 generate.py -i data/topics.jsonl -o docs/index.html      # 生成页面
 ```
 
 `tests/test_content.py` 覆盖正文层（解析 + offer 判定 + 预算/缓存），离线可跑。
+在架但已离开主列表的原帖通过同一次正文调度限额复核（最多4个名额，特殊通道最多1条），不增加原有总预算，不另开抓取通道。
+本地发布门禁与CI均包含 `test_featured.py`、`test_featured_lifecycle.py`、`test_fetch_lifecycle.py` 和 `test_fallback_gate.py`；页面时钟与到期筛选由 `test_page_js.mjs` 离线覆盖。
 
 | 环境变量 | 默认 | 用途 |
 |----------|------|------|
@@ -72,6 +76,8 @@ docs/index.html      生成的站点（GitHub Pages 直接服务这个目录）
 ## 规则离线验证
 
 `python3 tests/test_ab_rules.py` 验证 A/B 报告不会原地改写库存行，统计保留行的标签或分数变化，并逐条显示旧值与新值，且同标题不同 URL 的候选各有独立 JSONL 判定。对拍工具通过复制输入行隔离原地打标签函数；`--jsonl PATH` 对每条闸前候选及库存行用两版规则各自计算闸门、标签、分数与 URL；损坏的语料行会按行号报告并跳过，完整扫描后才写结果；`tests/evidence/rules-20261006/generate_report.py` 从 `verdicts.jsonl` 重新生成人读报告。新增规则断言还须运行 `python3 tests/test_parsers.py`（真实正反例）；正式规则评估须对同一份 `--dump-candidates` 闸前语料执行 `tests/ab_rules.py`；无标签数量不代表分类准确率。详见 [RULES.md](RULES.md)。本轮逐条差异与冻结输入见 [规则修复证据](tests/evidence/rules-20261006/REPORT.md)。
+
+固定语料还可用 `python3 tools/ab_featured.py --evidence PATH --base SHA --lifecycle` 对比新旧精选完整生命周期（含窗口外快照），审查新增、下架、字段和摘要四张表；正文不入库。
 
 ## 更新管道
 

@@ -13,8 +13,10 @@
 基线规则从 `git show <base>:featured.py` 加载——比的是"那个提交真正会跑的代码"。
 """
 import argparse
+import copy
 import datetime
 import json
+import os
 import re
 import subprocess
 import sys
@@ -25,7 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-FIELDS = ("kind", "amount", "level", "level_class", "reqs", "score")
+FIELDS = ("kind", "amount", "level", "level_class", "reqs", "score", "deadline", "cd_label", "n")
 
 
 def git_show(path: str, ref: str) -> str:
@@ -33,14 +35,14 @@ def git_show(path: str, ref: str) -> str:
     try:
         r = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, text=True,
                            encoding="utf-8", errors="replace",
-                           check=True, cwd=str(ROOT))
+                           check=True, cwd=str(ROOT), env={**os.environ, "PYTHONIOENCODING": "utf-8"})
         return r.stdout
     except (FileNotFoundError, subprocess.CalledProcessError) as e:
         for cand in (r"C:\Program Files\Git\cmd\git.exe", "/usr/bin/git"):
             try:
                 r = subprocess.run([cand, "show", f"{ref}:{path}"], capture_output=True, text=True,
                                    encoding="utf-8", errors="replace",
-                                   check=True, cwd=str(ROOT))
+                                   check=True, cwd=str(ROOT), env={**os.environ, "PYTHONIOENCODING": "utf-8"})
                 return r.stdout
             except Exception:
                 continue
@@ -53,9 +55,14 @@ def load_module(src: str, tag: str):
     return ns
 
 
-def run_build(build, rows, cache, now, tag):
+def run_build(build, rows, cache, now, tag, state=None, merge=None, recheck=None):
     try:
-        items = build(rows, cache, now)
+        if merge is None:
+            items = build(copy.deepcopy(rows), cache, now)
+        else:
+            snapshot = copy.deepcopy(state or {})
+            items = build(copy.deepcopy(rows), cache, now, snapshot)
+            items, _ = merge(snapshot, items, now, recheck)
         return {it["key"]: it for it in items}, None
     except Exception as e:  # noqa: BLE001 —— 对拍工具要能报告"这个版本跑不起来"
         return {}, f"{type(e).__name__}: {e}"
@@ -65,6 +72,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--evidence", required=True)
     ap.add_argument("--base", default="HEAD")
+    ap.add_argument("--lifecycle", action="store_true", help="连同冻结旧板重建及合并，覆盖窗口外快照与截止期")
     a = ap.parse_args()
 
     ev = Path(a.evidence)
@@ -81,15 +89,18 @@ def main():
         base_src = git_show("featured.py", a.base)
         base_ns = load_module(base_src, a.base)
 
-        base_items, base_err = run_build(base_ns["build_items"], rows, cache, now, "base")
-        cur_items, cur_err = run_build(cur_mod.build_items, rows, cache, now, "worktree")
+        state = cur_mod.load_state(ev / "featured.jsonl") if a.lifecycle else None
+        base_extra = {"state": state, "merge": base_ns["merge_board"], "recheck": base_ns["PASSED"]} if a.lifecycle else {}
+        cur_extra = {"state": state, "merge": cur_mod.merge_board, "recheck": cur_mod.PASSED} if a.lifecycle else {}
+        base_items, base_err = run_build(base_ns["build_items"], rows, cache, now, "base", **base_extra)
+        cur_items, cur_err = run_build(cur_mod.build_items, rows, cache, now, "worktree", **cur_extra)
 
     print(f"语料 {ev.name}（冻结 {manifest['frozen_at'][:16]}）  基线 {a.base}")
     print(f"基线过板 {len(base_items)} 条  工作区过板 {len(cur_items)} 条"
           + (f"  ⚠ 基线跑挂：{base_err}" if base_err else "")
           + (f"  ⚠ 工作区跑挂：{cur_err}" if cur_err else ""))
     if base_err or cur_err:
-        return
+        return 1
 
     bk, ck = set(base_items), set(cur_items)
 
@@ -129,8 +140,9 @@ def main():
 
     if not (added or removed or changed or sum_changed):
         print("\n零差异。")
-    print("\n（工具只报差异，判断由人做；退出码恒 0。）")
+    print("\n（差异本身不判失败；任一版本构建异常时退出码为1。）")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

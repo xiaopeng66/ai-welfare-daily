@@ -1,24 +1,23 @@
 #!/usr/bin/env node
 /**
- * Verify the published page's own JavaScript (v6 template): the "近 24 小时"
- * split, the fallback for rows with no created_at, and the time the cards print.
- *
- * The v6 page groups by section key decided in the browser (not baked into the
- * data), so a Python test cannot see it: this runs the real <script> from
- * docs/index.html against a minimal DOM shim, with a payload whose timestamps
- * are relative to now.
+ * Run the CURRENT template's app script against an offline DOM/time/network shim.
+ * Committed page payloads supply the template tokens; docs/index.html is never
+ * regenerated or used as the JavaScript implementation under test.
  *
  * Usage: node tests/test_page_js.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const PAGE = path.join(ROOT, 'docs', 'index.html');
+const template = fs.readFileSync(path.join(ROOT, 'template.html'), 'utf8');
+const publishedHTML = execFileSync('git', ['show', 'HEAD:docs/index.html'], { cwd: ROOT, encoding: 'utf8' });
 
-let failed = 0;
+let failed = 0, checked = 0;
 function check(ok, msg, extra) {
+  checked += 1;
   if (!ok) failed += 1;
   console.log(`${ok ? 'ok    ' : 'FAIL  '}${msg}${!ok && extra !== undefined ? ` :: ${extra}` : ''}`);
 }
@@ -45,137 +44,203 @@ const cards = [
   row('6', '无发布时间且抓到很久了', null, iso(t - 30 * HOUR)),
 ];
 
-// --- load the page and swap in that payload -----------------------------------
-const html = fs.readFileSync(PAGE, 'utf8');
-const start = html.indexOf('const cards=[');
-if (start < 0) throw new Error('docs/index.html no longer embeds const cards=[');
-let depth = 0, end = -1, inStr = false, inEscape = false;
-for (let i = html.indexOf('[', start); i < html.length; i += 1) {
-  const ch = html[i];
-  if (inStr) {
-    if (inEscape) inEscape = false;
-    else if (ch === '\\') inEscape = true;
-    else if (ch === '"') inStr = false;
-    continue;
+// --- hydrate ONLY data tokens from the committed page, never its old JS -------
+function literalOf(name) {
+  const match = new RegExp(`const\\s+${name}\\s*=\\s*`).exec(publishedHTML);
+  if (!match) throw new Error(`committed page has no ${name} payload`);
+  const start = match.index + match[0].length;
+  let depth = 0, inString = false, escaped = false;
+  for (let i = start; i < publishedHTML.length; i += 1) {
+    const ch = publishedHTML[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+    } else if (ch === '"') inString = true;
+    else if (ch === '[' || ch === '{') depth += 1;
+    else if (ch === ']' || ch === '}') depth -= 1;
+    else if (ch === ';' && depth === 0) {
+      const value = publishedHTML.slice(start, i);
+      JSON.parse(value); // A bracket or semicolon inside a title must not truncate JSON.
+      return value;
+    }
   }
-  if (ch === '"') inStr = true;
-  else if (ch === '[') depth += 1;
-  else if (ch === ']') { depth -= 1; if (depth === 0) { end = i + 1; break; } }
+  throw new Error(`unterminated ${name} payload`);
 }
-if (end < 0) throw new Error('unbalanced payload brackets');
-// Replace only the payload array, keeping the `const cards=` declaration.
-const payload = html.slice(html.indexOf('[', start), end);
-// v6 embeds TWO script blocks: a tiny theme bootstrap and the app. The app is
-// the LAST one, and it is the only one that references `cards`.
-const scriptBlocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
-const inlineJs = scriptBlocks[scriptBlocks.length - 1];
-if (!inlineJs.includes('const cards=')) throw new Error('the last <script> is no longer the app script');
-const script = inlineJs.replace(payload, JSON.stringify(cards));
+const tokens = {
+  __CARDS_JSON__: literalOf('cards'),
+  __SOURCE_LABELS_JSON__: literalOf('labels'),
+  __CATEGORY_TONES_JSON__: literalOf('tones'),
+  __CATEGORY_ORDER_JSON__: literalOf('order'),
+  __FEATURED_JSON__: literalOf('FEATURED'),
+  __FEATURED_BAKED_AT__: literalOf('PICK_BAKED_AT'),
+};
+const appSource = [...template.matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)?.[1];
+if (!appSource?.includes('const cards=')) throw new Error('template app script missing');
+const jsonForScript = (value) => JSON.stringify(value).replace(/</g, '\\u003c');
+function appScript(overrides = {}) {
+  const data = { ...tokens, ...overrides };
+  return appSource.replace(/__[A-Z_]{3,}__/g, (token) => {
+    if (!(token in data)) throw new Error(`unknown template token ${token}`);
+    return data[token];
+  });
+}
+const inlineJs = appScript();
+const payload = tokens.__CARDS_JSON__;
+const script = appScript({ __CARDS_JSON__: jsonForScript(cards) });
+let activeBuild;
+function byId(id) { return activeBuild.doc.getElementById(id); }
+function chipsFor(selector) { return activeBuild.doc.querySelectorAll(selector); }
 
-// --- minimal DOM --------------------------------------------------------------
-// v6 uses querySelector/append/replaceChildren/insertAdjacentHTML/hidden, so the
-// shim is slightly richer than the old page's: elements are tracked by selector
-// where the page looks them up by id, and sections are plain objects.
-const esc = (s) => String(s ?? '')
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+// --- small DOM tree: parse the markup the real template renders ---------------
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+const unesc = (s) => String(s).replace(/&(amp|lt|gt|quot|#39);/g,
+  (_, key) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" }[key]));
+function eventTarget() {
+  const listeners = new Map();
+  return {
+    addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
+    removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+    dispatch(type, detail = {}) { for (const fn of listeners.get(type) || []) fn({ type, ...detail }); },
+  };
+}
+function matches(el, selector) {
+  return selector.split(',').some((part) => {
+    const chain = part.trim().split(/\s+/);
+    const simple = (node, term) => {
+      if (!node) return false;
+      const tag = term.match(/^[a-z][\w-]*/i)?.[0];
+      if (tag && node.tag !== tag) return false;
+      for (const [, id] of term.matchAll(/#([\w-]+)/g)) if (node.getAttribute('id') !== id) return false;
+      for (const [, cls] of term.matchAll(/\.([\w-]+)/g)) if (!node.classList.contains(cls)) return false;
+      for (const [, key, value] of term.matchAll(/\[([\w-]+)(?:=["']?([^\]"']+)["']?)?\]/g)) {
+        if (node.getAttribute(key) === null || (value !== undefined && node.getAttribute(key) !== value)) return false;
+      }
+      return true;
+    };
+    if (!simple(el, chain.pop())) return false;
+    let parent = el.parent;
+    while (chain.length) {
+      const term = chain.pop();
+      while (parent && !simple(parent, term)) parent = parent.parent;
+      if (!parent) return false;
+      parent = parent.parent;
+    }
+    return true;
+  });
+}
 function makeEl(tag = 'div') {
   const el = {
-    tag, children: [], _html: '', _text: undefined, style: {}, dataset: {},
-    className: '', hidden: false,
-    classList: { contains: () => false, add() {}, remove() {}, toggle() {} },   // contains 是页面 FAB 用到的
-    addEventListener() {},
-    setAttribute() {}, getAttribute: () => null,
-    append(...nodes) { el.children.push(...nodes); },
-    replaceChildren(...nodes) { el.children = nodes; },
-    insertAdjacentHTML(_pos, markup) { el.children.push({ __html: markup }); },
-    // scroll props: updateRail touches them on any rail element the moment the
-    // script boots, so every shim element carries a safe zero set.
-    scrollWidth: 0, clientWidth: 0, scrollLeft: 0, scrollBy() {},
-    querySelector() { return (typeof getNullEl === 'function' ? getNullEl() : null); },
-    querySelectorAll: (sel) => chipsFor(sel),
-  };
-  Object.defineProperty(el, 'innerHTML', {
-    get() { return el.children.filter((c) => c.__html !== undefined).map((c) => c.__html).join('') || el._html; },
-    set(v) { el._html = v; el.children = [{ __html: v }]; },
-  });
-  Object.defineProperty(el, 'textContent', {
-    set(v) { el._text = v; },
-    get() { return el._text ?? (el.children.length ? esc(el._html) : ''); },
-  });
-  return el;
-}
-const registry = new Map();
-function byId(id) {
-  if (!registry.has(id)) registry.set(id, makeEl('div'));
-  return registry.get(id);
-}
-function nullEl() {
-  const e = makeEl('div');
-  e.scrollWidth = 0; e.clientWidth = 0; e.scrollLeft = 0;
-  e.scrollBy = () => {}; e.querySelector = () => null;
-  e.querySelectorAll = () => []; e.dataset = {}; e.textContent = '';
-  return e;
-}
-
-// --- P1-4b：筛选 chip 的假 DOM -------------------------------------------------
-// 真实浏览器里每个 chip 有 classList 与 aria-pressed；这里只实现 renderChips 用到
-// 的那两个写入点，用来断言"排序 chip 与「只看未看」各自的状态都来自 state"。
-const chipRegistry = new Map();
-function chip(dataset) {
-  const el = {
-    dataset, _classes: new Set(), _attrs: {},
-    classList: {
-      toggle: (name, on) => { if (on) el._classes.add(name); else el._classes.delete(name); },
-      contains: (name) => el._classes.has(name),
-      add: (name) => el._classes.add(name),
-      remove: (name) => el._classes.delete(name),
+    ...eventTarget(), tag, _nodes: [], _attrs: {}, parent: null, dataset: {}, style: { removeProperty() {} },
+    className: '', hidden: false, value: '', scrollWidth: 0, clientWidth: 0, scrollLeft: 0,
+    scrollBy() {}, focus() {}, scrollIntoView() {}, getBoundingClientRect: () => ({ top: 0, height: 40 }),
+    setAttribute(key, value) {
+      el._attrs[key] = String(value);
+      if (key === 'class') el.className = String(value);
+      if (key === 'hidden') el.hidden = true;
+      if (key.startsWith('data-')) el.dataset[key.slice(5).replace(/-([a-z])/g, (_, c) => c.toUpperCase())] = String(value);
     },
-    setAttribute: (k, v) => { el._attrs[k] = String(v); },
-    getAttribute: (k) => (k in el._attrs ? el._attrs[k] : null),
+    getAttribute: (key) => key === 'class' ? el.className : (el._attrs[key] ?? null),
+    append(...nodes) { for (const node of nodes) { if (typeof node === 'object') node.parent = el; el._nodes.push(node); } },
+    replaceChildren(...nodes) { for (const child of el.children) child.parent = null; el._nodes = []; el.append(...nodes); },
+    remove() { if (el.parent) el.parent._nodes = el.parent._nodes.filter((node) => node !== el); el.parent = null; },
+    closest(sel) { for (let node = el; node; node = node.parent) if (matches(node, sel)) return node; return null; },
+    querySelectorAll(sel) {
+      const result = [];
+      for (const child of el.children) { if (matches(child, sel)) result.push(child); result.push(...child.querySelectorAll(sel)); }
+      return result;
+    },
+    querySelector: (sel) => el.querySelectorAll(sel)[0] || null,
+    insertAdjacentHTML(pos, markup) {
+      const nodes = parseHTML(markup);
+      if (pos === 'afterbegin') { for (const node of nodes) if (typeof node === 'object') node.parent = el; el._nodes.unshift(...nodes); }
+      else el.append(...nodes);
+    },
   };
+  el.classList = {
+    contains: (name) => el.className.split(/\s+/).includes(name),
+    toggle(name, on = !el.classList.contains(name)) {
+      const names = new Set(el.className.split(/\s+/).filter(Boolean));
+      if (on) names.add(name); else names.delete(name);
+      el.className = [...names].join(' '); return on;
+    },
+    add: (name) => el.classList.toggle(name, true), remove: (name) => el.classList.toggle(name, false),
+  };
+  Object.defineProperties(el, {
+    children: { get: () => el._nodes.filter((node) => typeof node === 'object') },
+    innerHTML: {
+      get: () => el._nodes.map((node) => {
+        if (typeof node === 'string') return esc(node);
+        const attrs = Object.entries(node._attrs).map(([key, value]) => ` ${key}="${esc(value)}"`).join('');
+        return `<${node.tag}${attrs}>${node.innerHTML}</${node.tag}>`;
+      }).join(''),
+      set: (markup) => el.replaceChildren(...parseHTML(String(markup))),
+    },
+    textContent: { get: () => el._nodes.map((node) => typeof node === 'string' ? node : node.textContent).join(''),
+      set: (value) => el.replaceChildren(String(value)) },
+  });
   return el;
 }
-function chipsFor(sel) {
-  if (chipRegistry.has(sel)) return chipRegistry.get(sel);
-  let list = [];
-  if (sel === '#sorts .chip') {
-    list = [chip({ sort: 'latest' }), chip({ sort: 'score' }), chip({ seen: '1' }), chip({ sort: 'pick' })];
-  } else if (sel === '#sources .chip') {
-    list = [chip({ source: 'all' })];
-  } else if (sel === '#categories .chip') {
-    list = [chip({ category: 'all' })];
+function parseHTML(markup) {
+  const root = makeEl('fragment'), stack = [root];
+  for (const [token] of markup.matchAll(/<!--[\s\S]*?-->|<![^>]*>|<\/?[^>]+>|[^<]+/g)) {
+    if (token.startsWith('<!')) continue;
+    if (token.startsWith('</')) { if (stack.length > 1) stack.pop(); continue; }
+    if (!token.startsWith('<')) { stack.at(-1).append(unesc(token)); continue; }
+    const tag = token.match(/^<([\w-]+)/)?.[1];
+    if (!tag) continue;
+    const node = makeEl(tag);
+    const attrs = token.slice(tag.length + 1, -1);
+    for (const [, key, a, b, c] of attrs.matchAll(/([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g)) node.setAttribute(key, unesc(a ?? b ?? c ?? ''));
+    stack.at(-1).append(node);
+    if (!['meta', 'link', 'input', 'br', 'img', 'hr'].includes(tag) && !token.endsWith('/>')) stack.push(node);
   }
-  chipRegistry.set(sel, list);
-  return list;
+  return root._nodes;
 }
 
-function build(payloadScript) {
-  registry.clear();
-  chipRegistry.clear();
-  const sharedNull = nullEl();
-  globalThis.getNullEl = () => sharedNull;
-  const doc = {
-    getElementById: byId,
-    querySelector: (sel) => (sel.startsWith('#') ? byId(sel.slice(1)) : sharedNull),
-    querySelectorAll: (sel) => chipsFor(sel),
-    createElement: (tag) => makeEl(tag),
-    documentElement: { dataset: {} },
-    hidden: false,
-    addEventListener() {},
+// No real timers, network, or browser globals can leak into an offline test.
+function makeClock(wall = t) {
+  let timerId = 0;
+  const timers = new Map();
+  const clock = { wall, mono: 0, elapsed: 0 };
+  clock.setTimeout = (fn, delay = 0) => { const id = ++timerId; timers.set(id, { fn, at: clock.elapsed + delay, delay }); return id; };
+  clock.setInterval = (fn, delay) => { const id = clock.setTimeout(fn, delay); timers.get(id).repeat = true; return id; };
+  clock.clear = (id) => timers.delete(id);
+  clock.advance = (ms, { wall: wallDelta = ms, mono = ms, runTimers = true } = {}) => {
+    clock.wall += wallDelta; clock.mono += mono; clock.elapsed += ms;
+    if (runTimers) for (const [id, timer] of [...timers]) if (timer.at <= clock.elapsed && timers.has(id)) {
+      if (timer.repeat) timer.at = clock.elapsed + timer.delay; else timers.delete(id);
+      timer.fn();
+    }
   };
-  const api = new Function('document', 'localStorage', 'matchMedia', 'setInterval',
-    'requestAnimationFrame', 'ResizeObserver', 'window',
-    `${payloadScript};return {refresh,isRecent,formatTime,bjDay,getCards:()=>cards,getView:()=>view,foldCards,foldModalHTML,sectionLabel,makeEntries,renderCard,renderChips,state,seenOf,postKeyOf,markSeenCard,unmarkSeenCard,seenKey,foldKeyOf,SEEN,urlPostKey,memberKeysOf,hasNewPostOf};`)(
-    doc,
-    { getItem: () => null },
-    () => ({ matches: false }),
-    () => {},
-    (fn) => fn(),               // requestAnimationFrame: run synchronously
-    class { observe() {} },     // ResizeObserver: no-op
-    { addEventListener() {} },  // window
-  );
-  return { api, doc };
+  clock.Date = class extends Date {
+    constructor(...args) { super(...(args.length ? args : [clock.wall])); }
+    static now() { return clock.wall; }
+  };
+  return clock;
+}
+function build(payloadScript, options = {}) {
+  const clock = options.clock || makeClock(options.now ?? t);
+  const doc = makeEl('document');
+  doc.append(...parseHTML(template.replace(/<(script|style)>[\s\S]*?<\/\1>/g, '')));
+  doc.documentElement = doc.querySelector('html');
+  doc.getElementById = (id) => doc.querySelector('#' + id);
+  doc.createElement = makeEl;
+  doc.hidden = false; doc.readyState = 'loading';
+  const win = { ...eventTarget(), scrollY: 0, scrollTo() {} };
+  const globals = {
+    document: doc, localStorage: { getItem: () => null }, matchMedia: () => ({ matches: false }),
+    Date: clock.Date, performance: options.noPerformance ? undefined : { now: () => clock.mono },
+    setTimeout: clock.setTimeout, clearTimeout: clock.clear, setInterval: clock.setInterval, clearInterval: clock.clear,
+    requestAnimationFrame: (fn) => fn(), ResizeObserver: class { observe() {} }, window: win, innerHeight: 900,
+    fetch: options.fetch, location: options.location, AbortController: options.noAbort ? undefined : globalThis.AbortController,
+    navigator: undefined, history: undefined, IntersectionObserver: undefined,
+  };
+  const api = new Function(...Object.keys(globals),
+    `${payloadScript};return {refresh,isRecent,formatTime,bjDay,getCards:()=>cards,getView:()=>view,foldCards,foldModalHTML,sectionLabel,makeEntries,renderCard,renderChips,state,seenOf,postKeyOf,markSeenCard,unmarkSeenCard,seenKey,foldKeyOf,SEEN,urlPostKey,memberKeysOf,hasNewPostOf,pickNow,pickEntries,tickPickCountdowns,addBatch,refreshClock,PICK_CLOCK_READY:typeof PICK_CLOCK_READY==='undefined'?Promise.resolve():PICK_CLOCK_READY,listedDayOf,pickAgeDays,pickLifeLeft,pickExpired};`)(...Object.values(globals));
+  activeBuild = { api, doc, clock, window: win };
+  return activeBuild;
 }
 
 const { api, doc: document } = build(script);
@@ -201,7 +266,7 @@ console.log('\n== the rendered sections (refresh() drives v6) ==');
 // before refresh - same code path the page itself uses for the 24h grouping.
 api.state.sort = 'score';
 api.refresh();
-const results = byId('results');
+const results = document.getElementById('results');
 // section elements are created via document.createElement and appended; their
 // innerHTML lives on the child objects in the shim.
 const sectionsHtml = results.children.map((c) => c.innerHTML).join('\n');
@@ -231,9 +296,9 @@ check(api.bjDay(cross) === '2026-10-02' && !keys.includes('2026-10-01') || api.b
 console.log('\n== an empty result set explains itself ==');
 api.state.query = '绝不存在的关键词xyz';
 api.refresh();
-check(byId('results').innerHTML.includes('没有找到匹配的信息'),
-  'the no-results state renders', byId('results').innerHTML.slice(0, 100));
-check(byId('count').textContent.includes('0 /'), 'the counter reads 0', byId('count').textContent);
+check(document.getElementById('results').innerHTML.includes('没有找到匹配的信息'),
+  'the no-results state renders', document.getElementById('results').innerHTML.slice(0, 100));
+check(document.getElementById('count').textContent.includes('0 /'), 'the counter reads 0', document.getElementById('count').textContent);
 
 console.log('\n== same-source same-title folding (×N) ==');
 // The fold keys on the DISPLAYED source (sourceKey), so two boards of the same
@@ -262,8 +327,8 @@ check(keptHtml.includes('×2') && keptHtml.includes('已折叠显示最新一条
 check(!foldedBuilt.api.renderCard(folded.find((c) => c.id === '103')).includes('class="dups"'),
   'an unfolded card carries no badge');
 // 2026-10-17 起 header 计数改帖子口径（折叠卡代表 dups 条，合并后仍能看到全部 300 条）
-check(String(byId('total').textContent) === '3',
-  'the header count shows the folded activity total', byId('total').textContent);
+check(String(foldedBuilt.doc.getElementById('total').textContent) === '3',
+  'the header count shows the folded activity total', foldedBuilt.doc.getElementById('total').textContent);
 
 console.log('\n== 折叠不得藏住成员：筛选/搜索要能找到组里的每一条（2026-10-15 审计）==');
 // 折叠组：旧帖属 linuxsb/抽奖、标题含独有词；新帖属 nodeloc/额度。折叠后按旧帖的
@@ -277,8 +342,8 @@ const memberCards = [
 const memberBuilt = build(inlineJs.replace(payload, JSON.stringify(memberCards)));
 const memberDoc = memberBuilt.doc;
 // shim 的 querySelectorAll 恒空：直接读按钮容器的 innerHTML（init 用赋值写进去的）。
-const sourcesHtml = byId('sources').innerHTML;
-const categoriesHtml = byId('categories').innerHTML;
+const sourcesHtml = memberDoc.getElementById('sources').innerHTML;
+const categoriesHtml = memberDoc.getElementById('categories').innerHTML;
 check(sourcesHtml.includes('linux.sb') && sourcesHtml.includes('nodeloc'),
   '来源按钮包含只出现在被折成员上的来源', sourcesHtml);
 check(categoriesHtml.includes('抽奖') && categoriesHtml.includes('额度'),
@@ -354,8 +419,8 @@ check(museHtml.includes('×2') && museHtml.includes('同一份福利共 2 条（
   'the badge tooltip says the fold came from the offer layer', museHtml.slice(0, 260));
 check(!offerBuilt.api.renderCard(offerView.find((c) => c.id === '303')).includes('class="dups"'),
   'an unfolded card carries no badge');
-check(String(byId('total').textContent) === '4',
-  'the header count uses the folded activity total', byId('total').textContent);
+check(String(offerBuilt.doc.getElementById('total').textContent) === '4',
+  'the header count uses the folded activity total', offerBuilt.doc.getElementById('total').textContent);
 
 // 角标改成「彩色胶囊 + ▸」按钮，点开列出该组清单（2026-10-15 用户要求"更显眼、能展开"）。
 check(museHtml.includes('class="dups hot"') && museHtml.includes('>▸ ×2<'),
@@ -411,7 +476,7 @@ const group = api.bjDay({ created_at: '2026-10-01T20:00:00Z' });
 check(group === '2026-10-02', 'and the day grouping agrees', group);
 
 console.log('\n== P1-4b: sort chips must not silently clear 「只看未看」 ==');
-const sorts = chipsFor('#sorts .chip');
+const sorts = document.querySelectorAll('#sorts .chip');
 const seenChip = sorts[2];
 api.state.sort = 'latest';
 api.state.seenOnly = true;
@@ -521,6 +586,128 @@ rb.api.SEEN[rb.api.seenKey(noTime)] = Date.now();
 check(rb.api.hasNewPostOf(noTime) === false, '代表帖无时间戳 → 不提示（没有证据不瞎猜）');
 
 
+console.log('\\n== 精选实时钟、一次校时、集合过期与动态标签 ==');
+const FEATURED_NOW = Date.parse('2026-01-15T03:59:30.000Z'); // 北京 11:59:30
+const dayStart = (day) => Date.parse(`${day}T00:00:00+08:00`);
+const mmdd = (day) => day.slice(5);
+function pickFixture(key, listed, extra = {}) {
+  const { legacy = false, left = 15, bakedDay = listed, ...more } = extra;
+  const f = { kind: 'gift', name: key, amount: '$10', amt_main: '$10', level: '免费', level_class: 'free',
+    lines: [], reqs: '见原帖', entry: '入口', when: '原帖', on: mmdd(listed), left,
+    ...more };
+  if (!legacy) f.listed_iso = listed;
+  return { dupkey: `F:${key}`, title: key, source: 'linuxsb_福利放送', url: 'https://example.test/topic/1',
+    f, ...(extra.deadline ? { deadline: extra.deadline } : {}) };
+}
+function pickScript(items, bakedDay = '2026-01-14') {
+  const baked = Math.floor(dayStart(bakedDay) / 1000);
+  return appScript({ __FEATURED_JSON__: jsonForScript(items), __FEATURED_BAKED_AT__: String(baked) });
+}
+const sameOrigin = { href: 'https://example.test/index.html', origin: 'https://example.test', protocol: 'https:' };
+const requested = [];
+const skewedClock = makeClock(FEATURED_NOW - 2 * HOUR);
+const corrected = build(pickScript([pickFixture('clock-card', '2026-01-01')]), {
+  clock: skewedClock, location: sameOrigin,
+  fetch: (url, init) => {
+    requested.push({ url, init });
+    const date = new Date(FEATURED_NOW + 30_000).toUTCString();
+    return Promise.resolve({ ok: true, headers: { get: (name) => name.toLowerCase() === 'date' ? date
+      : (name.toLowerCase() === 'age' ? '0' : null) } });
+  },
+});
+check(corrected.api.pickNow() === FEATURED_NOW - 2 * HOUR,
+  'the page clock starts at the injected current device time, not the baked timestamp', corrected.api.pickNow());
+corrected.clock.advance(30_000, { wall: -HOUR, mono: 30_000, runTimers: false });
+check(corrected.api.pickNow() === FEATURED_NOW - 2 * HOUR + 30_000,
+  'elapsed time follows the monotonic clock when the device wall clock jumps', corrected.api.pickNow());
+await corrected.api.PICK_CLOCK_READY;
+check(requested.length === 1 && requested[0].url === sameOrigin.href && requested[0].init.method === 'HEAD'
+  && requested[0].init.mode === 'same-origin' && requested[0].init.cache === 'no-store',
+  'clock calibration makes one same-origin HEAD request without browser cache', requested.map((r) => [r.url, r.init.method]));
+check(Math.abs(corrected.api.pickNow() - (FEATURED_NOW + 30_000)) < 1500,
+  'a fresh Date corrects a device clock that was two hours slow', corrected.api.pickNow());
+
+const cachedDeadline = pickFixture('cached-deadline', '2026-01-15', { deadline: FEATURED_NOW / 1000 + 60 });
+for (const [name, date] of [['rewritten', FEATURED_NOW], ['retained', FEATURED_NOW - 370_000]]) {
+  const cached = build(pickScript([cachedDeadline]), {
+    clock: makeClock(FEATURED_NOW), location: sameOrigin,
+    fetch: () => Promise.resolve({ ok: true, headers: { get: (header) => header.toLowerCase() === 'date'
+      ? new Date(date).toUTCString() : (header.toLowerCase() === 'age' ? '370' : null) } }),
+  });
+  await cached.api.PICK_CLOCK_READY;
+  check(cached.api.pickNow() === FEATURED_NOW && cached.api.pickEntries().length === 1,
+    `a cached HEAD with ${name} Date does not distort the clock or expire a live pick`, cached.api.pickNow());
+}
+
+const aheadActual = Date.parse('2026-01-05T03:00:00.000Z');
+const aheadClock = makeClock(aheadActual + 20 * 864e5);
+let resolveAhead;
+const ahead = build(pickScript([pickFixture('ahead-card', '2026-01-01', { deadline: aheadActual / 1000 + 5 * 86400 })]), {
+  clock: aheadClock, location: sameOrigin, fetch: () => new Promise((resolve) => { resolveAhead = resolve; }),
+});
+ahead.api.state.sort = 'pick';
+ahead.api.refresh();
+check(ahead.api.state.entries.length === 0,
+  'an ahead-of-time device clock initially excludes an already-ended card');
+resolveAhead?.({ ok: true, headers: { get: (name) => name.toLowerCase() === 'date'
+  ? new Date(aheadActual).toUTCString() : null } });
+await ahead.api.PICK_CLOCK_READY;
+check(ahead.api.makeEntries().length === 1,
+  'successful clock correction restores an eligible card after the pre-calibration clock was wrong', ahead.api.makeEntries().length);
+
+const failedClock = makeClock(FEATURED_NOW - 1234);
+const failedSync = build(pickScript([]), { clock: failedClock, location: sameOrigin, fetch: () => Promise.reject(new Error('offline')) });
+await failedSync.api.PICK_CLOCK_READY;
+check(failedSync.api.pickNow() === FEATURED_NOW - 1234,
+  'failed calibration does not block the page or replace the device-time fallback', failedSync.api.pickNow());
+const absentShim = build(pickScript([]), { clock: makeClock(FEATURED_NOW), noAbort: true });
+await absentShim.api.PICK_CLOCK_READY;
+check(absentShim.api.pickNow() === FEATURED_NOW, 'file/DOM preview without fetch, location, or AbortController remains usable');
+
+const timeoutClock = makeClock(FEATURED_NOW - HOUR);
+const timeoutBuild = build(pickScript([]), { clock: timeoutClock, location: sameOrigin, fetch: () => new Promise(() => {}) });
+timeoutClock.advance(5000);
+await timeoutBuild.api.PICK_CLOCK_READY;
+check(timeoutBuild.api.pickNow() === FEATURED_NOW - HOUR + 5000,
+  'a stalled HEAD request times out and leaves the advancing local clock usable', timeoutBuild.api.pickNow());
+
+const manyPicks = Array.from({ length: 45 }, (_, i) => pickFixture(`live-${i}`, '2026-01-15'));
+manyPicks.push(pickFixture('unrendered-deadline', '2026-01-15', { deadline: FEATURED_NOW / 1000 + 10 }));
+manyPicks.push(pickFixture('unrendered-life-expired', '2025-12-31'));
+const resultBuild = build(pickScript(manyPicks), { clock: makeClock(FEATURED_NOW) });
+resultBuild.api.state.sort = 'pick'; resultBuild.api.refresh();
+check(resultBuild.api.state.entries.length === 46,
+  'the result set excludes a 15-day-old pick before rendering and keeps a future deadline',
+  resultBuild.api.state.entries.map((x) => `${x.c.dupkey}:${resultBuild.api.listedDayOf(x.c)}:${resultBuild.api.pickAgeDays(x.c,resultBuild.api.pickNow())}`));
+check(resultBuild.api.state.shown === 40 && resultBuild.doc.getElementById('count').textContent === '精选 46 项',
+  'the pick counter and first-page limit use the filtered result set', `${resultBuild.api.state.shown}/${resultBuild.doc.getElementById('count').textContent}`);
+resultBuild.clock.advance(11_000, { runTimers: false });
+resultBuild.api.tickPickCountdowns();
+check(resultBuild.api.state.entries.length === 45 && resultBuild.doc.getElementById('count').textContent === '精选 45 项',
+  'an unrendered card is removed from the result set as soon as its deadline passes', resultBuild.api.state.entries.length);
+resultBuild.api.state.shown = resultBuild.api.state.entries.length;
+resultBuild.api.refresh();
+check(resultBuild.api.state.entries.length === 45 && resultBuild.api.state.entries.every((x) => x.c.dupkey !== 'F:unrendered-deadline'),
+  'refreshing and loading results never resurrects an expired card');
+
+const legacyCard = pickFixture('legacy-cross-year', '2025-12-31', { legacy: true, left: 1, bakedDay: '2026-01-14' });
+const legacy = build(pickScript([legacyCard], '2026-01-14'), { clock: makeClock(Date.parse('2026-01-14T03:59:00.000Z')) });
+const legacyHTML = legacy.api.renderCard(legacyCard);
+check(legacyHTML.includes('剩 1 天') && legacyHTML.includes('上架 12-31'),
+  'legacy f.on/f.left plus baked date restores the previous-year listing day', legacyHTML.match(/pick-life[^>]*>([^<]+)/)?.[1]);
+check(legacyHTML.includes('今日上新') === false,
+  'a legacy pick with one day left is not labeled 今日上新');
+const dayCard = pickFixture('day-new', '2026-01-15');
+const dayClock = makeClock(Date.parse('2026-01-15T15:59:59.000Z'));
+const dayBuild = build(pickScript([dayCard]), { clock: dayClock });
+check(dayBuild.api.renderCard(dayCard).includes('今日上新'), 'a listing opened on its Beijing calendar day is 今日上新');
+dayClock.advance(2000, { wall: 2000, mono: 2000, runTimers: false });
+check(!dayBuild.api.renderCard(dayCard).includes('今日上新') && dayBuild.api.renderCard(dayCard).includes('剩 14 天'),
+  'crossing Beijing midnight removes 今日上新 and decrements remaining lifetime');
+check(dayBuild.api.pickEntries().length === 1, 'the pick remains eligible before the 15th Beijing listing day');
+dayClock.advance(14 * 864e5, { runTimers: false });
+check(dayBuild.api.pickEntries().length === 0, 'the card leaves the result set on its 15th Beijing listing day');
+
 console.log();
-console.log(failed ? `${failed} FAILURE(S)` : 'all page-JS checks passed');
+console.log(failed ? `${failed} FAILURE(S) / ${checked} checks` : `all ${checked} page-JS checks passed`);
 process.exit(failed ? 1 : 0);

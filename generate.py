@@ -176,7 +176,7 @@ def _append_featured_report(row):
     changed = any(row.get(k, 0) for k in ("added", "updated", "dropped", "pruned"))
     if lines and not changed and last.get("ts", "")[:10] == row["ts"][:10]:
         return                                       # 无变化且当天已记 → 不追加
-    with FEATURED_REPORT.open("a", encoding="utf-8") as f:
+    with FEATURED_REPORT.open("a", encoding="utf-8", newline="") as f:
         f.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
@@ -227,6 +227,8 @@ def build_featured(topics):
         try:
             report = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S+08:00", time.gmtime(time.time() + 8 * 3600)),
                       "board": len(payload), "candidates": stats.get("candidates", 0),
+                      "passed": stats.get("passed", 0), "rejected": stats.get("rejected", 0),
+                      "missing": stats.get("missing", 0), "errors": stats.get("errors", 0),
                       "added": stats.get("added", 0), "updated": stats.get("updated", 0),
                       "kept": stats.get("kept", 0), "dropped": stats.get("dropped", 0),
                       "pruned": stats.get("pruned", 0), "by_kind": {}, "reject_top3": {}}

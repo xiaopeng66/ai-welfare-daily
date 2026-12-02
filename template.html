@@ -465,11 +465,28 @@ function closeFoldModal(){state.foldOpenKey=null;const m=$('#foldModal');if(!m||
 function foldModalEsc(e){if(e.key==='Escape')closeFoldModal()}
 const FEATURED=__FEATURED_JSON__;
 const PICK_BAKED_AT=__FEATURED_BAKED_AT__;
-/* —— 精选项目（线上版）—— 货架横滑 · 无置顶副本 · 纯 CSS 布局（不需要观察器/定时器套壳）——
-   数据由 generate.py 注入：const FEATURED=[...]（整卡快照）+ const PICK_BAKED_AT=epoch 秒。
-   倒计时基准用"烘焙时刻 + 页面已开时长"，不信任访客的绝对时钟（手机时间不准会整条错）。 */
+/* —— 精选项目（线上版）—— 货架横滑 · 无置顶副本 · 纯 CSS 布局 ——
+   PICK_BAKED_AT 是数据最后变化时间，不是访客当前时间；页面从设备时钟和单调经过时间起步，
+   仅用同源 HEAD 的新鲜 Date 校时。 */
 const PICK_KINDS = ['gift','lottery','free'];        /* 板块顺序：赠送 → 抽奖 → 免费 */
-const PICK_EXPIRED = new Set();                      /* 到点下架过的，重渲染不再冒出来 */
+const PICK_CLOCK_BASE = Date.now();
+const PICK_CLOCK_MONO_BASE = (()=>{try{return typeof performance!=='undefined'&&performance&&typeof performance.now==='function'?performance.now():null}catch(e){return null}})();
+let PICK_CLOCK_OFFSET = 0;
+let PICK_CLOCK_DONE = false;
+let resolvePickClock;
+const PICK_CLOCK_READY = new Promise(resolve=>{resolvePickClock=resolve});
+let PICK_CLOCK_TIMEOUT = null;
+let PICK_RENDER_SIGNATURE = '';
+let PICK_RENDER_DAY = '';
+function pickClockElapsed(){
+  try{
+    if(PICK_CLOCK_MONO_BASE!==null&&typeof performance!=='undefined'&&performance&&typeof performance.now==='function')
+      return Math.max(0,performance.now()-PICK_CLOCK_MONO_BASE);
+  }catch(e){}
+  return Math.max(0,Date.now()-PICK_CLOCK_BASE);
+}
+function pickLocalNow(){return PICK_CLOCK_BASE+pickClockElapsed()}
+function pickNow(){return pickLocalNow()+PICK_CLOCK_OFFSET}
 
 function pickMatches(c, q){
   if (state.source !== 'all' && sourceKey(c.source) !== state.source) return false;
@@ -480,15 +497,39 @@ function pickMatches(c, q){
   return hay.includes(q);
 }
 function pickEntries(){
-  const q = state.query;
+  const q = state.query, now = pickNow();
   return PICK_KINDS.flatMap(k => FEATURED
-    .filter(c => c.f.kind === k && !PICK_EXPIRED.has(c.dupkey) && pickMatches(c, q) && (!state.seenOnly || !seenOf(c)))
+    .filter(c => c.f.kind === k && !pickExpired(c, now) && pickMatches(c, q) && (!state.seenOnly || !seenOf(c)))
     .map(c => ({c, key: 'pick:' + k})));
 }
-function pickCount(){ return new Set([...document.querySelectorAll('.pick-card')].map(c => c.dataset.pickKey)).size }
+function pickCount(){ return state.sort==='pick' ? state.entries.length : 0 }
 
-const PICK_LOADED_AT = Date.now();
-function pickNow(){ return PICK_BAKED_AT * 1000 + (Date.now() - PICK_LOADED_AT) }
+function beijingDayAt(ms){return new Date(ms+8*3600e3).toISOString().slice(0,10)}
+function dayOrdinal(day){const n=Date.parse(day+'T00:00:00Z');return Number.isFinite(n)?Math.floor(n/864e5):NaN}
+function listedDayOf(c){
+  const f=c&&c.f||{}, raw=String(f.listed_iso||'');
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw)&&Number.isFinite(dayOrdinal(raw)))return raw;
+  const baked=Number(PICK_BAKED_AT)*1000;
+  const bakedDay=beijingDayAt(Number.isFinite(baked)&&baked>0?baked:pickNow());
+  const left=Number(f.left);
+  if(Number.isFinite(left)&&left>=0&&left<=15){
+    const day=dayOrdinal(bakedDay)-(15-Math.floor(left));
+    if(Number.isFinite(day))return new Date(day*864e5).toISOString().slice(0,10);
+  }
+  const m=String(f.on||'').match(/^(\d{1,2})-(\d{1,2})$/);
+  if(m){let year=Number(bakedDay.slice(0,4)),candidate=year+'-'+String(Number(m[1])).padStart(2,'0')+'-'+String(Number(m[2])).padStart(2,'0');
+    if(!Number.isFinite(dayOrdinal(candidate)))return bakedDay;
+    if(candidate>bakedDay)candidate=(year-1)+'-'+candidate.slice(5);
+    return candidate}
+  return bakedDay;
+}
+function pickAgeDays(c, now){return Math.max(0,dayOrdinal(beijingDayAt(now))-dayOrdinal(listedDayOf(c)))}
+function pickLifeLeft(c, now){return Math.max(0,15-pickAgeDays(c,now))}
+function pickExpired(c, now){
+  const f=c&&c.f||{}, deadline=Number(f.deadline);
+  if(Number.isFinite(deadline)&&deadline>0&&deadline*1000<=now)return true;
+  return pickAgeDays(c,now)>=15;
+}
 
 function cdText(ms){
   if (ms <= 0) return '已结束';
@@ -508,28 +549,27 @@ function cdChip(f){
     + ' title="' + escapeHTML(f.cd_label || '截止') + ' ' + at + '（北京时间，按发帖时间+帖内限时折算）">'
     + escapeHTML(f.cd_label || '截止') + ' ' + cdText(ms) + '</span>';
 }
-/* 到点即下架：卡片从 DOM 摘掉，并同步"显示 x / y 条"与顶部计数 */
-function dropExpiredCard(card, key){
-  if (key) PICK_EXPIRED.add(key);
-  if (!card) return;
-  const sec = card.closest('.group');
-  card.remove();
-  if (sec) {
-    const left = sec.querySelectorAll('.pick-card').length;
-    const portion = sec.querySelector('.portion');
-    const m = portion && portion.textContent.match(/\/\s*(\d+)/);
-    if (portion) portion.textContent = '显示 ' + left + ' / ' + (m ? m[1] : left) + ' 条';
-    if (!left) sec.remove();
-  }
-  const c = document.querySelector('#count');
-  if (c) c.textContent = '精选 ' + pickCount() + ' 项';
-  syncPickNav();            /* 少了一张卡：条数要跟着变，板块空了连导航一起撤 */
+/* 精选已过期项始终从结果数据重新计算；不记一次性"过期"状态，免得坏设备时钟
+   在校准完成前把仍有效的活动永久删掉。 */
+function pickSignature(entries){return entries.map(x=>String(x.c.dupkey||x.c.id||x.c.title||'')).join('|')}
+function syncPickResults(){
+  if(state.sort!=='pick')return;
+  const entries=makeEntries(), signature=pickSignature(entries), day=beijingDayAt(pickNow());
+  if(signature===PICK_RENDER_SIGNATURE&&day===PICK_RENDER_DAY)return;
+  const wasShown=state.shown;
+  PICK_RENDER_SIGNATURE=signature;PICK_RENDER_DAY=day;
+  refresh();
+  const target=Math.min(wasShown,state.entries.length);
+  while(state.shown<target){const before=state.shown;addBatch();if(state.shown<=before)break}
 }
+/* 到点/过期的项目不进下一批：重建后同步结果数、已加载数、分区与导航条。 */
+function dropExpiredCard(card){if(card)card.remove();syncPickResults()}
 function tickPickCountdowns(){
-  const now = pickNow();
+  syncPickResults();
+  const now=pickNow();
   document.querySelectorAll('.pick-cd[data-cd]').forEach(el => {
     const ms = Number(el.dataset.cd) * 1000 - now;
-    if (ms <= 0) { dropExpiredCard(el.closest('.pick-card'), el.closest('.pick-card') && el.closest('.pick-card').dataset.pickKey); return; }
+    if (ms <= 0) { dropExpiredCard(el.closest('.pick-card')); return; }
     el.textContent = (el.dataset.label || '截止') + ' ' + cdText(ms);
     el.classList.toggle('urgent', ms < 3600e3);
   });
@@ -623,9 +663,10 @@ function pickJump(btn){
 }
 
 function pickCardHTML(c){
-  const f = c.f, href = safeURL(c.url);
-  const lifeLeft = f.left <= 3 ? ' soon' : '';
-  const fresh = f.left >= 15 ? '<span class="pick-new">今日上新</span>' : '';
+  const f = c.f, href = safeURL(c.url), now = pickNow();
+  const left = pickLifeLeft(c, now), listed = listedDayOf(c);
+  const lifeLeft = left <= 3 ? ' soon' : '';
+  const fresh = pickAgeDays(c, now) === 0 ? '<span class="pick-new">今日上新</span>' : '';
   const amt = f.amt_pre
     ? '<span class="pre">' + escapeHTML(f.amt_pre) + '</span>' + escapeHTML(f.amt_main)
     : escapeHTML(f.amount || '免费福利');
@@ -650,8 +691,8 @@ function pickCardHTML(c){
    + '<div class="pick-req">条件：<b>' + escapeHTML(f.reqs || '见原帖') + '</b></div>'
    + '<div class="pick-foot">'
    + (f.entry ? '<span class="pick-entry">' + escapeHTML(f.entry) + '</span>' : '')
-   + '<span class="pick-life' + lifeLeft + '" title="上架 ' + escapeHTML(f.on) + ' · 上架 15 天到期下架">'
-   +   (f.left > 0 ? ('剩 ' + f.left + ' 天') : '即将下架') + '</span>'
+   + '<span class="pick-life' + lifeLeft + '" title="上架 ' + escapeHTML(listed.slice(5).replace('-', '-')) + ' · 上架 15 天到期下架">'
+   +   (left > 0 ? ('剩 ' + left + ' 天') : '即将下架') + '</span>'
    + '</div>'
    + (href ? '<a class="pick-go" href="' + escapeHTML(href) + '" target="_blank" rel="noopener noreferrer"'
        + ' title="打开原帖（新标签页）· 摘录自 ' + escapeHTML(f.when) + '"><span>立即跳转</span><span class="arw" aria-hidden="true">→</span></a>' : '')
@@ -699,7 +740,7 @@ function addBatch(){const total=state.entries.length;let end=Math.min(state.show
  const batch=state.entries.slice(i,j);for(const x of batch)if(x.c.dups>1&&x.c.dupkey)cardByKey.set(x.c.dupkey,x.c);section.querySelector('.cards').insertAdjacentHTML('beforeend',batch.map(x=>renderCard(x.c)).join(''));section.querySelector('.portion').textContent=`显示 ${section.querySelectorAll('.card').length} / ${state.totals.get(key)} 条`;i=j}
  state.shown=end;$('#more').hidden=end>=state.entries.length;$('#more').textContent=`继续查看 · 剩余 ${state.entries.length-end} 条`;const _seenInView=seenCountInView();$('#result-summary').textContent=`显示 ${end} / ${state.entries.length} 条${(_seenInView&&!state.seenOnly)?` · 已看 ${_seenInView}`:''}`;$('#count').textContent=state.sort==='pick'?`精选 ${pickCount()} 项`:`${state.entries.length} / ${view.length} 条`;
 }
-function refresh(){renderChips();state.entries=makeEntries();state.shown=0;state.sections=new Map();state.totals=new Map();for(const x of state.entries)state.totals.set(x.key,(state.totals.get(x.key)||0)+(x.c.dups||1));   /* 帖子口径：折叠卡代表 dups 条 */state.recentSignature=state.sort==='score'?state.entries.filter(x=>x.key==='recent').map(x=>x.c.id).join('|'):'';
+function refresh(){renderChips();state.entries=makeEntries();if(state.sort==='pick'){PICK_RENDER_SIGNATURE=pickSignature(state.entries);PICK_RENDER_DAY=beijingDayAt(pickNow())}state.shown=0;state.sections=new Map();state.totals=new Map();for(const x of state.entries)state.totals.set(x.key,(state.totals.get(x.key)||0)+(x.c.dups||1));   /* 帖子口径：折叠卡代表 dups 条 */state.recentSignature=state.sort==='score'?state.entries.filter(x=>x.key==='recent').map(x=>x.c.id).join('|'):'';
  $('#results').replaceChildren();
  if(state.sort==='pick'){$('#results').classList.add('pick-mode');} else {$('#results').classList.remove('pick-mode');}if(!state.entries.length){$('#results').innerHTML=state.seenOnly?'<div class="no-results"><strong>当前筛选下没有未看的了</strong><p>切换「只看未看」看全部，或清除已看标记重新开始。</p><button class="reset" data-seen="1" type="button">显示全部</button></div>':'<div class="no-results"><strong>没有找到匹配的信息</strong><p>换个关键词，或清除筛选条件。</p><button class="reset" data-clear="true" type="button">清除筛选</button></div>';$('#count').textContent=`0 / ${view.length} 条`;$('#result-summary').textContent='0 条';$('#more').hidden=true}else{addBatch();insertPickNav()}
  $('#reset').classList.toggle('dirty',state.query!==''||state.source!=='all'||state.category!=='all'||state.sort!=='latest');
@@ -711,8 +752,49 @@ let pending;$('#search').addEventListener('input',e=>{clearTimeout(pending);if(e
 $('#reset').addEventListener('click',reset);$('#more').addEventListener('click',e=>{const index=state.shown;addBatch();syncPickNav();if(e.detail===0||$('#more').hidden){document.querySelectorAll('.card')[index]?.querySelector('.title a[href]')?.focus({preventScroll:true})}});
 $('#theme').addEventListener('click',()=>{const dark=document.documentElement.dataset.theme==='dark',theme=dark?'light':'dark';document.documentElement.dataset.theme=theme;$('#theme').textContent=dark?'☾ 主题':'☀ 主题';$('#theme').setAttribute('aria-label',dark?'切换深色主题':'切换浅色主题');document.querySelector('meta[name="theme-color"]').content=dark?'#f6f7fa':'#111827';try{localStorage.setItem('promo-theme',theme)}catch{}});
 document.addEventListener('click',e=>{const closer=e.target.closest&&e.target.closest('[data-fold-close]');if(closer){closeFoldModal();return}const b=e.target.closest('button');if(!b)return;if(b.dataset.clear){reset();return}if(b.dataset.sort){clearTimeout(pending);state.query=$('#search').value.trim().toLocaleLowerCase();state.sort=b.dataset.sort;refresh()}else if(b.dataset.source){clearTimeout(pending);state.query=$('#search').value.trim().toLocaleLowerCase();state.source=b.dataset.source;refresh()}else if(b.dataset.category){setCategory(b.dataset.category)}else if(b.dataset.tag){setCategory(b.dataset.tag);const target=$$('#categories .chip').find(x=>x.dataset.category===state.category);target?.focus({preventScroll:true})}else if(b.dataset.pkJump!==undefined){pickJump(b)}else if(b.dataset.rail){$('#'+b.dataset.rail).scrollBy({left:b.closest('.rail').dataset.end==='true'?-190:190,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'})}else if(b.dataset.foldClose!==undefined){closeFoldModal()}else if(b.dataset.fold!==undefined){openFoldModal(b.dataset.fold)}});
-function refreshClock(){if(state.sort==='score'){const signature=state.entries.filter(x=>isRecent(x.c)).map(x=>x.c.id).join('|');if(signature!==state.recentSignature)refresh()}else{for(const [key,el] of state.sections){const label=sectionLabel(key),node=el.querySelector('h2');if(node.textContent!==label)node.textContent=label}}}
-setInterval(()=>{if(!document.hidden)refreshClock()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshClock()});init();
+function refreshClock(){
+ if(state.sort==='score'){const signature=state.entries.filter(x=>isRecent(x.c)).map(x=>x.c.id).join('|');if(signature!==state.recentSignature)refresh()}
+ else if(state.sort==='pick'){syncPickResults();tickPickCountdowns()}
+ else{for(const [key,el] of state.sections){const label=sectionLabel(key),node=el.querySelector('h2');if(node.textContent!==label)node.textContent=label}}
+}
+function finishPickClock(){
+ if(PICK_CLOCK_DONE)return;
+ PICK_CLOCK_DONE=true;
+ if(PICK_CLOCK_TIMEOUT!==null){try{clearTimeout(PICK_CLOCK_TIMEOUT)}catch(e){}PICK_CLOCK_TIMEOUT=null}
+ try{resolvePickClock()}catch(e){}
+}
+function startPickClockSync(){
+ let href='';
+ try{
+  if(typeof fetch!=='function'||typeof location==='undefined'||!location||!location.href)return finishPickClock();
+  const page=new URL(location.href);
+  if((page.protocol!=='https:'&&page.protocol!=='http:')||(location.origin&&page.origin!==location.origin))return finishPickClock();
+  href=page.href;
+ }catch(e){return finishPickClock()}
+ let controller=null;
+ try{if(typeof AbortController==='function')controller=new AbortController()}catch(e){}
+ const started=pickClockElapsed(), localAtStart=pickLocalNow();
+ try{
+  PICK_CLOCK_TIMEOUT=setTimeout(()=>{try{if(controller)controller.abort()}catch(e){}finishPickClock()},4000);
+  const options={method:'HEAD',cache:'no-store',mode:'same-origin',credentials:'same-origin'};
+  if(controller)options.signal=controller.signal;
+  Promise.resolve(fetch(href,options)).then(response=>{
+   if(PICK_CLOCK_DONE||!response||response.ok===false)return;
+   const headers=response.headers, dateRaw=headers&&headers.get&&headers.get('Date');
+   const date=Date.parse(dateRaw||'');
+   if(!Number.isFinite(date))return;
+   // 缓存可能重写 Date 却保留 Age；两者相加会凭空提前下架。
+   const age=headers.get('Age');
+   if(age!==null&&!/^0+$/.test(age.trim()))return;
+   const elapsed=Math.max(0,pickClockElapsed()-started);
+   PICK_CLOCK_OFFSET=date-(localAtStart+elapsed);
+   if(state.sort==='pick')syncPickResults();
+  }).catch(()=>{}).then(finishPickClock,finishPickClock);
+ }catch(e){finishPickClock()}
+}
+setInterval(()=>{if(!document.hidden)refreshClock()},60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshClock()});
+startPickClockSync();
+init();
 
 /* 右下角悬浮按钮：返回顶部 / 刷新。
    ⚠ 必须等 DOM 解析完再取元素：本脚本排在 <div class="fab"> **之前**，同步执行时

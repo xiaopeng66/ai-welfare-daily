@@ -19,6 +19,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
+import time
 from datetime import datetime, timedelta, timezone
 from typing import NamedTuple
 
@@ -26,7 +28,7 @@ CST = timezone(timedelta(hours=8))
 WINDOW_DAYS = 3
 LIFE_DAYS = 15
 MAX_ITEMS = 300
-STATE_KEYS = ("t", "listed_iso", "listed_sim")   # 只写状态文件、不进页面
+STATE_KEYS = ("t", "listed_iso", "listed_sim", "withdrawn", "review_checks", "member_rows")   # 只写状态文件、不进页面
 
 
 def load_topics(path) -> list[dict]:
@@ -34,9 +36,10 @@ def load_topics(path) -> list[dict]:
         return [json.loads(line) for line in fh if line.strip()]
 
 
-def load_cache(cache_dir) -> dict:
+def load_cache(cache_dir, ttl_h: float | None = None, now: float | None = None) -> dict:
     """读正文缓存目录；目录不存在 = 空缓存，不是异常。
 
+    ttl_h 仅供实时精选重建排除过期正文；冻结语料默认保留历史文件，便于长期复现。
     2026-10-23 审计 P1-11：缓存目录是 gitignored 的，CI 检出仓库后**必然**没有，
     os.listdir 直接抛 FileNotFoundError → 精选板整块消失（32 张卡）；而失败路径
     又返回 baked_at=0，让 CI 的停更门把自己锁死。这里只修"缺缓存不至于空板"。
@@ -46,11 +49,15 @@ def load_cache(cache_dir) -> dict:
         names = os.listdir(cache_dir)
     except OSError:
         return out
+    clock = time.time() if now is None else float(now)
     for name in names:
         if not name.endswith(".json"):
             continue
+        path = os.path.join(cache_dir, name)
         try:
-            with open(os.path.join(cache_dir, name), encoding="utf-8") as fh:
+            if ttl_h is not None and clock - os.path.getmtime(path) > ttl_h * 3600:
+                continue
+            with open(path, encoding="utf-8") as fh:
                 d = json.load(fh)
         except (OSError, ValueError):
             continue
@@ -81,14 +88,98 @@ def save_state(path, board: list[dict]) -> None:
 def update(rows, cache_or_dir, state_path, now: datetime | None = None):
     """跑一轮：返回 (页面用 payload, 统计)。调用方要自己 try/except（主站页面不能被它拖停）。"""
     now = now or datetime.now(CST)
-    cache = cache_or_dir if isinstance(cache_or_dir, dict) else load_cache(cache_or_dir)
+    if isinstance(cache_or_dir, dict):
+        cache = cache_or_dir
+    else:
+        from content import DEFAULT_TTL_H
+        cache = load_cache(cache_or_dir, ttl_h=DEFAULT_TTL_H, now=now.timestamp())
     state = load_state(state_path)
     fresh = build_items(rows, cache, now, state)
     board, stats = merge_board(state, fresh, now, PASSED)
-    stats["candidates"] = len(PASSED) + len(REJECT_REASON)
+    stats["candidates"] = len(PASSED.keys() | REJECT_REASON.keys())
+    stats["passed"] = sum(value is True for value in PASSED.values())
+    stats["rejected"] = sum(value is False for value in PASSED.values())
+    stats["missing"] = sum(reason == "正文缓存缺失" for reason in REJECT_REASON.values())
+    stats["errors"] = sum(reason == "解析异常" for reason in REJECT_REASON.values())
     save_state(state_path, board)
     payload = [{k: v for k, v in it.items() if k not in STATE_KEYS} for it in board]
     return payload, stats
+
+
+_MEMBER_FIELDS = ("id", "url", "title", "source", "tags", "created_at", "fetched_at", "offer")
+
+
+def _active_card(card, now):
+    try:
+        listed = card.get("listed_iso") or card.get("listed_sim") or now.date().isoformat()
+        deadline = (card.get("f") or {}).get("deadline")
+        return ((now.date() - datetime.fromisoformat(listed).date()).days < LIFE_DAYS
+                and not (deadline and deadline <= now.timestamp()))
+    except (ValueError, TypeError, OverflowError):
+        return False
+
+
+def record_evidence(state_path, withdrawals=None, reviews=(), now=None):
+    """fetch→generate 的小型证据交接，复用精选快照；不因窗口缺席撤稿。"""
+    now = now or datetime.now(CST)
+    state = load_state(state_path)
+    changed = False
+    review_by_url = {r.get("url"): r for r in reviews if r.get("_review_attempted_at")}
+    for card in state.values():
+        urls = {card.get("url")} | {m.get("u") for m in card.get("dupsList") or []}
+        urls.update((card.get("member_rows") or {}).keys())
+        for url, reason in (withdrawals or {}).items():
+            if url not in urls:
+                continue
+            previous = (card.get("withdrawn") or {}).get(url) or {}
+            if previous.get("reason") != reason:
+                card.setdefault("withdrawn", {})[url] = {"reason": reason, "at": int(now.timestamp())}
+                changed = True
+        for url in urls & review_by_url.keys():
+            row = review_by_url[url]
+            checked = {"attempted_at": row["_review_attempted_at"]}
+            offer = row.get("offer") or {}
+            if offer.get("at") and offer["at"] >= int(row["_review_attempted_at"]):
+                checked["checked_at"] = offer["at"]
+                card.setdefault("member_rows", {})[url] = {k: row[k] for k in _MEMBER_FIELDS if k in row}
+            card.setdefault("review_checks", {})[url] = checked
+            if offer.get("deleted"):
+                card.setdefault("withdrawn", {}).setdefault(url, {"reason": "404/410", "at": int(now.timestamp())})
+            changed = True
+    if changed:
+        save_state(state_path, list(state.values()))
+    return changed
+
+
+def review_candidates(state, rows, now, cache_fresh=None):
+    """复核在架卡片的窗外原帖成员；只回填正文队列，不重新插入 topics。"""
+    present = {r.get("url") for r in rows}
+    result = {}
+    for key, card in state.items():
+        if not _active_card(card, now):
+            continue
+        originals = dict(card.get("member_rows") or {})
+        url = card.get("url")
+        if url and url not in originals:
+            originals[url] = {"id": "review:" + key, "url": url, "title": card.get("title", ""),
+                              "source": card.get("source", ""), "tags": list(card.get("tags") or []),
+                              "created_at": datetime.fromtimestamp(card["t"], CST).isoformat() if card.get("t") else card.get("listed_iso"),
+                              "offer": {"key": key, "campaign": key, "site": card.get("entry", ""), "brand": card.get("brand", "")}}
+        for url, original in originals.items():
+            if not url or url in present or url in (card.get("withdrawn") or {}):
+                continue
+            offer = original.get("offer") or {}
+            if offer.get("deleted"):
+                continue
+            check = (card.get("review_checks") or {}).get(url) or {}
+            attempted = float(check.get("attempted_at") or 0)
+            if now.timestamp() - attempted < 3600 or (cache_fresh and cache_fresh(url)):
+                continue
+            candidate = {**original, "url": url, "_review_due_at": attempted}
+            # cache_fresh 已判定需要复核；旧 offer.at 不能再次把这条证据挡回去。
+            candidate["offer"] = {**offer, "at": 0}
+            result.setdefault(url, candidate)
+    return sorted(result.values(), key=lambda r: (r["_review_due_at"], r.get("url", "")))
 
 
 # 常量只在这里定义一次（2026-10-24 体检）：WINDOW_DAYS / LIFE_DAYS / MAX_ITEMS
@@ -137,7 +228,7 @@ def when(r: dict) -> datetime | None:
 
 # ---------------------------------------------------------------- 额度（只在送礼语境里算数）
 GIFT_WORD = re.compile(r"送|赠|领|得|返|注册|试用|免费|白嫖|名额|先到|最高|合计|到手|补贴|福利|限时|回复后可见|兑换码|兑换|换|口令|号池|key|丢|蹬|放出|白送|无偿|鸡蛋|补偿")
-# token 量纲族：每项带「到亿系数」——内部统一为亿，显示统一为 B(十亿)/M(百万)/K(千)。
+# token 量纲族：每项先换成真实 token 数，评分再换算为亿，显示统一为 B/M/K。
 # B/M/K 裸写（无 token 后缀）靠发放语境窗口防误伤（"送5M"=5M token，圈子默认写法）；
 # "5km""10MB" 这类由字母边界 (?![a-zA-Z]) 排除。
 AMOUNT_PATTERNS = (
@@ -147,11 +238,11 @@ AMOUNT_PATTERNS = (
     (re.compile(r"(\d+(?:\.\d+)?)\s*[￥¥]"), "cny", None),        # 2$ / 2￥（数字在前，实测常写）
     (re.compile(r"(\d+(?:\.\d+)?)\s*(?:刀|美刀|美元|usd)", re.I), "usd", None),
     (re.compile(r"(\d+(?:\.\d+)?)\s*元"), "cny", None),
-    (re.compile(r"(\d+(?:\.\d+)?)\s*亿"), "token", 1.0),                              # N亿 → N 亿
-    (re.compile(r"(\d+(?:\.\d+)?)\s*[bB](?![a-zA-Z])"), "token", 10.0),               # NB → N×10 亿
-    (re.compile(r"(\d+(?:\.\d+)?)\s*[mM](?![a-zA-Z])"), "token", 0.01),               # NM → N×0.01 亿（=N百万）
-    (re.compile(r"(\d+(?:\.\d+)?)\s*[kK](?![a-zA-Z])"), "token", 0.0001),             # NK → N×0.0001 亿（=N千）
-    (re.compile(r"(\d+(?:\.\d+)?)\s*(?:万|w|W)\s*(?:token|词元|额度)"), "token", 0.0001),  # N万token
+    (re.compile(r"(\d+(?:\.\d+)?)\s*亿"), "token", 1e8),                              # N亿
+    (re.compile(r"(\d+(?:\.\d+)?)\s*[bB](?![a-zA-Z])"), "token", 1e9),                # NB
+    (re.compile(r"(\d+(?:\.\d+)?)\s*[mM](?![a-zA-Z])"), "token", 1e6),                # NM
+    (re.compile(r"(\d+(?:\.\d+)?)\s*[kK](?![a-zA-Z])"), "token", 1e3),              # NK（千，不是万）
+    (re.compile(r"(\d+(?:\.\d+)?)\s*(?:万|w|W)\s*(?:token|词元|额度)"), "token", 1e4),     # N万token
 )
 LINE_SPLIT = re.compile(r"[\n\r]+|(?<=[。！!？?;；])\s*")
 # 上限词：只看数字**前面**的窗口——「最高可🉐300亿」的 300亿 是上限；
@@ -184,15 +275,12 @@ def _near(pattern, window: str, anchor: int):
     return min((abs(h - anchor) for h in hits), default=None)
 
 
-def _display_token(v_yi: float) -> str:
-    """token 量显示统一为 B(十亿)/M(百万)/K(千)：30亿→3B、500万→5M、2000→2K。低于 1000 → 裸数。"""
-    if v_yi >= 10:
-        return f"{v_yi / 10:g}B"
-    if v_yi >= 0.01:
-        return f"{v_yi * 100:g}M"
-    if v_yi >= 0.0001:
-        return f"{v_yi * 10000:g}K"
-    return f"{v_yi * 1e8:g}"
+def _display_token(tokens: float) -> str:
+    """真实 token 数统一显示：十亿 B、百万 M、千 K；不足一千不缩写。"""
+    for factor, suffix in ((1e9, "B"), (1e6, "M"), (1e3, "K")):
+        if tokens >= factor:
+            return f"{tokens / factor:g}{suffix}"
+    return f"{tokens:g}"
 
 
 # 保留原始span/语境供种类判断，不能拿显示换算后的5B回正文寻找50亿。
@@ -201,6 +289,7 @@ class _AmountCandidate(NamedTuple):
     display: str
     unit: str
     usd: float | None
+    value: float
     start: int
     end: int
     window: str
@@ -248,6 +337,7 @@ def _select_amount(text: str) -> _AmountCandidate | None:
             history_context = _CURRENT.split(prefix)[-1]
             historical = bool(_HISTORY.search(history_context) or _HISTORY.search(suffix))
             v = float(m.group(1))
+            value = v * (yi or 1)
             usd = None
             if unit == "usd":
                 score, usd = _band_usd(v), v
@@ -255,9 +345,9 @@ def _select_amount(text: str) -> _AmountCandidate | None:
                 usd = v / CNY_PER_USD
                 score = _band_usd(usd)
             else:
-                v_yi = v * yi
+                v_yi = value / 1e8
                 score = _band_usd(v_yi / 10.0) if v_yi >= 10 else (1.5 if v_yi >= 3 else 1.0)
-            display = _display_token(v_yi) if unit == "token" else _display_amount(m.group(0).strip())
+            display = _display_token(value) if unit == "token" else _display_amount(m.group(0).strip())
             if pooled:
                 display = "总池 " + display
             elif capped:
@@ -266,8 +356,8 @@ def _select_amount(text: str) -> _AmountCandidate | None:
             kind_before = re.split(r"[\n\r。；;！？!?]", t[w_start:m.start()])[-1]
             kind_after = re.split(r"[\n\r。；;！？!?]", t[m.end():m.end() + 10])[0]
             kind_window = kind_before + m.group(0) + kind_after
-            candidates.append(_AmountCandidate(score, display, unit, usd, m.start(), m.end(), kind_window,
-                                               capped, pooled, referral, historical, individual))
+            candidates.append(_AmountCandidate(score, display, unit, usd, value, m.start(), m.end(),
+                                               kind_window, capped, pooled, referral, historical, individual))
     if not candidates:
         return None
     # 只写了过去活动的数额也不能冒充当前额度。
@@ -322,81 +412,86 @@ def steps_of(text: str) -> tuple[list[str], bool]:
 
 
 def deadline_of(text: str, posted: datetime) -> tuple[str, float | None]:
-    """从正文里解出「截止时刻」→ (标签, epoch 秒 | None)。
-
-    锚点按用户口径 = **帖子发布时间**（限时窗口从发帖那一刻开始算，不是我们发现它的时候）。
-    只认能确定的写法，不确定就不倒计时（编一个时间出来就是撒谎）：
-      ① 限时 N 小时 / N 天           → 发帖时间 + N
-      ② 「截止/结束/开奖」+ 显式日期时间 → 直接取（日期没写钟点时按当天 23:59）
-      ③ 只有"限时"两个字、或只有"开始时间" → 不倒计时
-    为什么关键词必须紧贴日期（≤20 字）：实测 bolt.new 的正文里"开始时间…10月17日 15:00
-    结束时间…10月19日"两个日期挨着，光看"时间内出现时间"会把**开始**时间当截止。
-    """
+    """确定的截止时间才倒计时；无效日期/歧义写法返回未知，不拖停其它卡。"""
     t = CLEAN_URL.sub(" ", text or "")
-    # "限时12个小时" / "限时开放注册 1 小时" / "限时 N 天"：中间允许任意非数字字符（含空格）
-    m = re.search(r"限时[^\d]{0,12}?(\d+)\s*(?:个)?\s*小时", t)
-    if m:
-        return "领取截止", (posted + timedelta(hours=int(m.group(1)))).timestamp()
-    m = re.search(r"限时[^\d]{0,12}?(\d+)\s*天", t)
-    if m:
-        return "领取截止", (posted + timedelta(days=int(m.group(1)))).timestamp()
-    # "1 小时内有效 / 2 天内截止"（不带"限时"两字也认）
-    m = re.search(r"(\d+)\s*(?:个)?\s*小时[^\d]{0,4}?(?:内有效|内领取|内截止)", t)
-    if m:
-        return "领取截止", (posted + timedelta(hours=int(m.group(1)))).timestamp()
-    m = re.search(r"(\d+)\s*(?:个)?\s*天[^\d]{0,4}?(?:内有效|内截止|后截止)", t)
-    if m:
-        return "领取截止", (posted + timedelta(days=int(m.group(1)))).timestamp()
-    # "活动截止时间为15号 / 15日截止"（只有日号：按发帖当月算，已过则顺延一个月）
-    m = re.search(r"截止[^\d]{0,10}?(\d{1,2})\s*(?:号|日)", t)
-    if m:
-        dom = int(m.group(1))
-        year, month = posted.year, posted.month
-        if dom < posted.day:
-            month += 1
-            if month > 12:
-                month, year = 1, year + 1
-        return "截止", datetime(year, month, dom, 23, 59, tzinfo=CST).timestamp()
+    default_label = "开奖" if "开奖" in t else "截止" if re.search(r"截止|结束", t) else ""
 
-    # 显式日期时间：日期（可带星期/下午）+ 可选钟点
-    date_expr = (r"(\d{1,2})\s*月\s*(\d{1,2})\s*日\s*(?:[（(][^）)]{0,10}[）)]\s*)?"
-                 r"(?:[上下]午\s*|晚上\s*)?(?:(\d{1,2})\s*[:：]\s*(\d{2}))?")
-    key = re.compile(r"开奖|截止|结束")
+    def clock(hour, minute, period=""):
+        hh, mm = int(hour), int(minute)
+        if not 0 <= hh <= 24 or not 0 <= mm <= 59 or (hh == 24 and (mm or period)):
+            raise ValueError("invalid clock")
+        if period:
+            if "上午" in period and hh == 12:
+                hh = 0
+            elif ("下午" in period or "晚上" in period) and 1 <= hh < 12:
+                hh += 12
+        return hh, mm
 
-    def resolve(month: int, dom: int, hh: str, mm: str) -> float:
-        year = posted.year
-        if (month, dom) < (posted.month, posted.day):      # 跨年（12 月发帖写 1 月）
-            year += 1
-        hour, minute = (int(hh), int(mm)) if hh else (23, 59)
-        return datetime(year, month, dom, hour, minute, tzinfo=CST).timestamp()
+    try:
+        for pattern, unit in (
+            (r"限时[^\d]{0,12}?(\d+)\s*(?:个)?\s*小时", "hours"),
+            (r"限时[^\d]{0,12}?(\d+)\s*天", "days"),
+            (r"(\d+)\s*(?:个)?\s*小时[^\d]{0,4}?(?:内有效|内领取|内截止)", "hours"),
+            (r"(\d+)\s*(?:个)?\s*天[^\d]{0,4}?(?:内有效|内截止|后截止)", "days"),
+        ):
+            m = re.search(pattern, t)
+            if m:
+                return "领取截止", (posted + timedelta(**{unit: int(m.group(1))})).timestamp()
 
-    for pat in (re.compile(r"(?:开奖|截止|结束)[^。\n]{0,20}?" + date_expr),
-                re.compile(date_expr + r"\s*(?:前)?\s*(?:开奖|截止|结束)")):
-        m = pat.search(t)
+        date_expr = (r"(?<!\d)(?:(?P<year>\d{4})\s*年\s*)?"
+                     r"(?P<month>\d{1,2})\s*月\s*(?P<dom>\d{1,2})\s*日\s*"
+                     r"(?:[（(][^）)]{0,10}[）)]\s*)?"
+                     r"(?P<period>[上下]午\s*|晚上\s*)?"
+                     r"(?:(?P<hour>\d{1,2})\s*[:：]\s*(?P<minute>\d{2})(?!\d))?")
+        patterns = (r"(?P<kind>开奖|截止|结束)[^，,。\n]{0,20}?" + date_expr,
+                    date_expr + r"\s*(?:前)?\s*(?P<kind>开奖|截止|结束)")
+        dates = []
+        for clause in LINE_SPLIT.split(t):
+            for pattern in patterns:
+                for m in re.finditer(pattern, clause):
+                    month, dom = int(m.group("month")), int(m.group("dom"))
+                    year = int(m.group("year")) if m.group("year") else posted.year
+                    # 仅明确的12月→1月写法跨年；过去的月日不能自动续期一年。
+                    if not m.group("year") and posted.month == 12 and month == 1:
+                        year += 1
+                    hh, mm = clock(m.group("hour"), m.group("minute"), m.group("period") or "") if m.group("hour") else (23, 59)
+                    label = "开奖" if m.group("kind") == "开奖" else "截止"
+                    stamp = (datetime(year, month, dom, tzinfo=CST) + timedelta(hours=hh, minutes=mm)).timestamp()
+                    dates.append((clause, (label, stamp)))
+        if dates:
+            choices = {date for _, date in dates}
+            if len(choices) > 1:
+                # 同帖可列多场活动。只在所选额度与日期同句且唯一时采信，不能用首个日期误剪板。
+                amount = _select_amount(t)
+                choices = {date for clause, date in dates if amount and any(
+                    float(m.group(1)) * (scale or 1) == amount.value
+                    for pattern, unit, scale in AMOUNT_PATTERNS if unit == amount.unit
+                    for m in pattern.finditer(clause)
+                )}
+            return next(iter(choices)) if len(choices) == 1 else (default_label, None)
+
+        relative = (r"(?P<day>今|明)天\s*(?P<period>[上下]午\s*|晚上\s*)?"
+                    r"(?P<hour>\d{1,2})\s*[:：]\s*(?P<minute>\d{2})(?!\d)")
+        for pattern in (relative + r"\s*(?:前)?\s*(?P<kind>开奖|截止|结束)",
+                        r"(?P<kind>开奖|截止|结束)[^。\n]{0,20}?" + relative):
+            m = re.search(pattern, t)
+            if m:
+                period = m.group("period") or ""
+                hh, mm = clock(m.group("hour"), m.group("minute"), period)
+                offset = int(m.group("day") == "明")
+                if "晚上" in period and int(m.group("hour")) == 0:
+                    offset += 1
+                day = posted.date() + timedelta(days=offset)
+                label = "开奖" if m.group("kind") == "开奖" else "截止"
+                return label, (datetime(day.year, day.month, day.day, tzinfo=CST) + timedelta(hours=hh, minutes=mm)).timestamp()
+
+        m = re.search(r"截止[^\d]{0,10}?(\d{1,2})\s*(?:号|日)", t)
         if m:
-            month, dom, hh, mm = m.group(1), m.group(2), m.group(3), m.group(4)
-            label = "开奖" if "开奖" in m.group(0) else "截止"
-            return label, resolve(int(month), int(dom), hh, mm)
-
-    # 「今天/明天 HH:MM 截止」及「开奖时间为今天晚上 HH:MM」这种相对日。
-    relative_time = (r"(?P<day>今|明)天\s*(?P<period>[上下]午\s*|晚上\s*)?"
-                     r"(?P<hour>\d{1,2})\s*[:：]\s*(?P<minute>\d{2})")
-    m = re.search(relative_time + r"\s*(?:前)?\s*(?P<kind>开奖|截止|结束)", t)
-    if not m:
-        m = re.search(r"(?P<kind>开奖|截止|结束)[^。\n]{0,20}?" + relative_time, t)
-    if m:
-        hour = int(m.group("hour"))
-        offset = 1 if m.group("day") == "明" else 0
-        # “今天晚上0点”表示今晚结束时的午夜，即日历上的次日00:00。
-        if m.group("period") and "晚上" in m.group("period") and hour == 0:
-            offset += 1
-        day = posted.date() + timedelta(days=offset)
-        dt = datetime(day.year, day.month, day.day, hour, int(m.group("minute")), tzinfo=CST)
-        return ("开奖" if m.group("kind") == "开奖" else "截止"), dt.timestamp()
-
-    if key.search(t):
-        return "开奖", None
-    return "", None
+            dom, year, month = int(m.group(1)), posted.year, posted.month
+            return "截止", datetime(year, month, dom, 23, 59, tzinfo=CST).timestamp()
+    except (ValueError, OverflowError, OSError):
+        return default_label, None
+    return ("开奖", None) if default_label else ("", None)
 
 
 def expiry_of(text: str) -> str:
@@ -509,27 +604,18 @@ def summarize(body: str, title: str, entry: str = "") -> tuple[list[str], str]:
 
 
 # ---------------------------------------------------------------- 选品（冠军帖）
-def champion_of(members: list[dict], cache: dict) -> dict | None:
-    """组里的「冠军帖」：卡上一切数据（额度/条件/摘要/入口）都取自同一条帖子。
-
-    优先级：不是"需充值"的 → 有发放语境的 → 额度分高 → 正文长 → 新。
-    为什么先排除硬门槛帖：同一站点常同时有"送"和"打折"两类帖（gateai 组里既有
-    $10 送礼帖、也有别口径的帖），按额度最大值取会取到优惠帖、把整张卡带偏（v1/v2 实测）。
-    """
-    best, best_key = None, None
-    for m in members:
-        body = (cache.get(m["url"]) or {}).get("body") or ""
-        text = f"{m.get('title','')}\n{body}"
-        score, _, _, _ = amount_of(text)
-        tags, _free = steps_of(text)
-        links = (cache.get(m["url"]) or {}).get("meta", {}).get("links") or []
-        aggregator = len(links) >= 12 or body.count("http") >= 6
-        gift = bool(GIFT_WORD.search(CLEAN_URL.sub(" ", text)))
-        key = (0 if aggregator else 1, 0 if "需首充" in tags else 1, 1 if gift else 0, score,
-               (when(m) or datetime.min.replace(tzinfo=CST)).timestamp(), len(body))
-        if best_key is None or key > best_key:
-            best, best_key = m, key
-    return best
+def _champion_rank(m: dict, cache: dict) -> tuple:
+    """同活动择优，避免额度更大的合集或付费帖挤掉可领取的福利。"""
+    record = cache[m["url"]]
+    body = record["body"]
+    text = f"{m.get('title','')}\n{body}"
+    score, _, _, _ = amount_of(text)
+    tags, _free = steps_of(text)
+    links = record.get("meta", {}).get("links") or []
+    aggregator = len(links) >= 12 or body.count("http") >= 6
+    gift = bool(GIFT_WORD.search(CLEAN_URL.sub(" ", text)))
+    return (not aggregator, "需首充" not in tags, gift, score,
+            (when(m) or datetime.min.replace(tzinfo=CST)).timestamp(), len(body))
 
 
 def norm_link(u: str) -> str:
@@ -561,209 +647,250 @@ PASSED: dict[str, bool] = {}      # 本轮里每个活动键是否过门槛（�
 REJECT_REASON: dict[str, str] = {}   # 每个被拒键的原因（健康度日报用，P3）
 
 
+def _build_card(key, members, champ, cache, now, old):
+    """所有展示字段取自同一条已过门槛、仍有效的帖子。"""
+    record = cache[champ["url"]]
+    body = record["body"]
+    links = record.get("meta", {}).get("links") or []
+    if len(links) >= 12 or body.count("http") >= 6:
+        return None, "合集帖"
+    text = f"{champ.get('title','')}\n{body}"
+    selected = _select_amount(text)
+    score, amount, unit, amount_usd = ((selected.score, selected.display, selected.unit, selected.usd)
+                                      if selected else (0.0, "", "", None))
+    tags, free = steps_of(text)
+    expiry = expiry_of(text)
+    entry_pre = pick_entry(key, (champ.get("offer") or {}).get("site") or "", links)
+    lines, src = summarize(body, champ.get("title", ""), entry_pre)
+    cd_label, cd_deadline = deadline_of(text, when(champ) or now)
+    entry = entry_pre
+    gift_evidence = bool(GIFT_WORD.search(CLEAN_URL.sub(" ", text)))
+    # 免费类的专门门槛（用户：尤其免费福利要仔细甄别）：说得清"能拿到什么"才算
+    # "具体可得"词表：模型名 + 图像/视频/生图 + 额度/次数/接口 这类能核对的实物
+    concrete = bool(CONCRETE_RE.search(text))
+    strong_free = bool(re.search(r"免费试用|限时免费|白嫖|0\s*倍率|0倍率|免费使用|免费领|注册即送|无需付费", text))
+    valid = relevant_len(body)          # 所有种类都进 ev 快照（复核要用），不只免费类
+    hard = "需首充" in tags
+    lucky = "需运气" in tags
+    paid_verify = bool(re.search(r"[\d.]{1,6}\s*(?:刀|美元|美刀|\$|￥|元)\s*的?\s*(?:验证|押金|保证金|激活)",
+                                 text))
+    if hard:
+        return None, "需首充"
+    if not gift_evidence:                          # 正文/标题里没有任何发放语境 → 广告或倍率表
+        return None, "无发放语境"
+    if not amount and not free:                    # 连"免费"都没写、又没数字 → 站点推广，不当鸡蛋
+        return None, "无额度无免费"
+    if paid_verify and not amount:                 # 先掏钱验证才给用的"免费"不是鸡蛋
+        return None, "付费验证"
+    if amount_usd is not None and amount_usd < MIN_AMOUNT_USD:
+        return None, "额度不足$10"
+
+    title_lot = bool(_LOTTERY.search(str(champ.get("title") or "")))
+    # 直接沿用所选额度的原始span窗口；显示换算、币种替换不再丢失上下文。
+    amt_win = selected.window if selected else ""
+    has_grant = bool(re.search(r"赠|送|领|注册|体验|试用|免费|解锁", amt_win))
+    # 奖品表没有紧贴发放词时仍保守按抽奖；当前注册送不被历史抽奖带偏。
+    kind = ("lottery" if (amount and (_LOTTERY.search(amt_win) or (lucky and not has_grant)))
+            else "gift" if amount
+            else "lottery" if (cd_label == "开奖" or title_lot)
+            else "free")
+    # 明确抽奖机制且没有充值门槛，视为免费参与；不能要求原帖再写一次“免费”。
+    non_paid_lottery = kind == "lottery" and not hard
+    ease = 2.0 if ((free or non_paid_lottery) and not hard) else (1.0 if not hard else -3.0)
+    ease -= 0.5 * len([t for t in tags if t in ("需回复", "需邀请码", "需拉人", "需签到", "需外网", "限量")])
+    ease -= 0.5 * len([t for t in tags if t in ("需邮箱", "需手机号", "需绑TG")])
+    if lucky and kind == "lottery":
+        # 免费参与的抽奖只轻打；需要先充值/消费才抽的重罚（原来看齐 -1.5 误伤了免费抽奖）
+        ease -= 1.5 if hard else 0.5
+    ease = max(-4.0, ease)
+    evidence = (1.0 if len(body) >= 200 else 0.0) + (1.0 if len(body) >= 600 else 0.0) + (1.0 if entry else 0.0)
+    if len(body) < 40:
+        evidence -= 2.0
+    if len(links) > 10:                             # 汇总帖（几十个站点的 aff 列表）
+        evidence -= 2.5
+    recency = 0.5 if (when(champ) or now) >= now - timedelta(days=1) else 0.0
+    total = score + ease + evidence + recency
+    if kind == "free":
+        # 免费类：必须有入口、有发放语境，且"具体可得"（正文≥150 字，或 ≥60 字 + 强发放词）
+        rich = valid >= 150 or (valid >= 60 and strong_free)
+        if not (entry and gift_evidence and concrete and rich):
+            return None, "免费门槛"
+    elif total < MIN_SCORE:
+        return None, "总分不足"
+    champ_time = when(champ) or now
+    listed = old.get("listed_iso") or old.get("listed_sim")
+    life_start = datetime.fromisoformat(listed).date() if listed else champ_time.date()
+    left = LIFE_DAYS - (now.date() - life_start).days
+    if left <= 0:
+        return None, "15天到期"
+    if cd_deadline and cd_deadline <= now.timestamp():
+        return None, "限时已过"
+    item = {
+        "key": key,
+        "brand": (champ.get("offer") or {}).get("brand") or "",
+        "amount": ("抽奖 " + amount if kind == "lottery" else amount)
+                   or ("抽奖" if kind == "lottery" else
+                       "限时免费" if "限时" in expiry else "免费试用" if "试用" in expiry else "免费福利"),
+        "kind": kind,
+        "unit": unit,
+        "score": round(total, 1),
+        "level": ("需充值" if hard else "需运气" if (kind == "lottery" and lucky) else
+                  "零门槛" if (free and not [t for t in tags if t in ("需回复", "需邀请码", "需签到", "需拉人", "需手机号", "需绑TG", "需外网")])
+                  else "低门槛"),
+        "level_class": ("hard" if hard else "luck" if (kind == "lottery" and lucky) else
+                        "free" if (free and not [t for t in tags if t in ("需回复", "需邀请码", "需签到", "需拉人", "需手机号", "需绑TG", "需外网")])
+                        else "mid"),
+        "reqs": " · ".join(tags[:4]),
+        "expiry": expiry,
+        "cd_label": cd_label,
+        "deadline": cd_deadline,
+        "lines": lines,
+        "summary_src": src,
+        "entry": entry,
+        "url": champ.get("url", ""),
+        "title": champ.get("title", ""),
+        "source": champ.get("source", ""),
+        "tags": list(champ.get("tags") or []),
+        "when": champ_time.strftime("%m-%d %H:%M"),
+        "t": champ_time.timestamp(),
+        "n": len(members),
+        "on": now.strftime("%m-%d"),            # 上架日 = 进板当天（跟 listed_iso 同一口径）
+        "left": LIFE_DAYS,
+        "listed_iso": now.date().isoformat(),   # 上架日 = 进板当天（用户口径：上架 15 天）
+        "listed_sim": champ_time.date().isoformat(),   # 草稿里按"帖子当天就上架"模拟，正式形态用 listed_iso
+        "dups": len(members),
+        "dupwhy": "offer",
+        "dupkey": "F:" + key,
+        "dupsList": [
+            {"t": m.get("title", ""), "u": m.get("url", ""), "at": m.get("created_at") or m.get("fetched_at") or ""}
+            for m in members
+        ],
+    }
+    # 整卡快照（页面直接用这份渲染；状态文件里也存它 —— 这样 store 把帖子挤出去也不影响显示）
+    item["f"] = {
+        "name": key, "brand": item["brand"], "amount": item["amount"], "level": item["level"],
+        "level_class": item["level_class"], "reqs": item["reqs"], "expiry": item["expiry"],
+        "lines": item["lines"], "entry": item["entry"], "when": item["when"], "on": item["on"],
+        "cd_label": item["cd_label"], "deadline": item["deadline"], "kind": item["kind"],
+        "amt_pre": "抽奖" if str(item["amount"]).startswith("抽奖 ") else "",
+        "amt_main": str(item["amount"])[3:] if str(item["amount"]).startswith("抽奖 ") else item["amount"],
+        "left": item["left"], "n": item["n"], "src": item["summary_src"],
+        # 证据快照：帖子出了 3 天窗口后，靠它复核（否则只能干等到 15 天）
+        "ev": {"body": len(body), "valid": valid, "concrete": concrete,
+               "strong_free": strong_free, "entry": entry},
+    }
+    item["member_rows"] = {m["url"]: {k: m[k] for k in _MEMBER_FIELDS if k in m} for m in members}
+    for field in ("withdrawn", "review_checks"):
+        if old.get(field):
+            item[field] = old[field]
+    item["f"]["listed_iso"] = item["listed_iso"]
+    return item, ""
+
+
 def build_items(rows: list[dict], cache: dict, now: datetime,
                 state: dict | None = None) -> list[dict]:
-    PASSED.clear()                                  # 不让前轮否决污染本轮缺缓存保板
-    REJECT_REASON.clear()                            # 每轮重置（健康度日报读它）
+    PASSED.clear()
+    REJECT_REASON.clear()
     cut = now - timedelta(days=WINDOW_DAYS)
     groups: dict[str, list[dict]] = {}
     by_url = {r.get("url"): r for r in rows}
+    active = {key: card for key, card in (state or {}).items() if _active_card(card, now)}
+    originals_in_board = {card.get("url") for card in active.values()}
+    withdrawn = {r.get("url") for r in rows if (r.get("offer") or {}).get("deleted")}
+    for old in (state or {}).values():
+        withdrawn.update((old.get("withdrawn") or {}).keys())
+    unavailable = {}
+
+    def has_body(url):
+        return bool((cache.get(url) or {}).get("body"))
+
     for r in rows:
         t = when(r)
-        if not t or t < cut:
+        url = r.get("url")
+        if not t or t < cut or url in withdrawn:
             continue
-        o = r.get("offer") or {}
-        key = o.get("campaign") or o.get("key")
+        offer = r.get("offer") or {}
+        if url in originals_in_board and offer.get("provisional"):
+            continue                             # 临时身份不能把在架原帖拆到另一组
+        key = offer.get("campaign") or offer.get("key")
         if key:
             groups.setdefault(key, []).append(r)
-    # 仅重验已上架键的原帖。正文在、store已滚走时，从整卡快照恢复最小帖子身份；
-    # 不能把其它窗外帖重新入选，也不能让重建绕开上架寿命/原截止时刻。
-    for key, old in (state or {}).items():
-        url = old.get("url")
-        listed = old.get("listed_iso") or old.get("listed_sim")
-        if listed and (now.date() - datetime.fromisoformat(listed).date()).days >= LIFE_DAYS:
-            continue
-        deadline = (old.get("f") or {}).get("deadline")
-        if deadline and deadline <= now.timestamp():
-            continue
-        if not url or not (cache.get(url) or {}).get("body"):
-            continue
-        if any(r.get("url") == url for r in groups.get(key, [])):
-            continue
-        original = by_url.get(url)
-        if original is None:
-            stamp = datetime.fromtimestamp(old["t"], CST).isoformat() if old.get("t") else listed
-            original = {"url": url, "title": old.get("title", ""), "created_at": stamp,
-                        "source": old.get("source", ""), "tags": list(old.get("tags") or []),
-                        "offer": {"campaign": key, "key": key, "site": old.get("entry", ""),
-                                  "brand": old.get("brand", "")}}
-        groups.setdefault(key, []).append(original)
+    for key, old in active.items():
+        groups.setdefault(key, [])
+        pinned = old.get("url")
+        if pinned in withdrawn:
+            unavailable[key] = "原帖已撤稿"
+        originals = dict(old.get("member_rows") or {})
+        for member in old.get("dupsList") or []:
+            url = member.get("u")
+            if url != pinned and url in by_url:
+                originals.setdefault(url, by_url[url])
+        if pinned not in originals:
+            stamp = datetime.fromtimestamp(old["t"], CST).isoformat() if old.get("t") else old.get("listed_iso")
+            originals[pinned] = {"url": pinned, "title": old.get("title", ""),
+                "created_at": stamp, "source": old.get("source", ""), "tags": list(old.get("tags") or []),
+                "offer": {"campaign": key, "key": key, "site": old.get("entry", ""), "brand": old.get("brand", "")}}
+        for url, saved in originals.items():
+            if not url or url in withdrawn:
+                continue
+            original = by_url.get(url) or saved
+            if (original.get("offer") or {}).get("provisional"):
+                original = saved
+            offer = original.get("offer") or {}
+            identity = offer.get("campaign") or offer.get("key")
+            if offer.get("deleted"):
+                if url == pinned:
+                    unavailable[key] = "原帖已撤稿"
+                continue
+            if identity and identity != key:
+                if url == pinned and not offer.get("provisional") and has_body(url):
+                    unavailable[key] = "原帖活动身份已变"
+                continue
+            if not any(r.get("url") == url for r in groups[key]):
+                groups[key].append(original)
 
     items = []
     for key, members in groups.items():
         members.sort(key=lambda r: when(r) or now, reverse=True)
-        evidenced = [m for m in members if (cache.get(m["url"]) or {}).get("body")]
-        if not evidenced:
-            # 没正文无法评判：键保持不在PASSED，merge仅保快照。
-            REJECT_REASON[key] = "正文缓存缺失"
-            continue
-        champ = champion_of(evidenced, cache)
-        if champ is None:
-            continue
-
-        champ_links = (cache.get(champ["url"]) or {}).get("meta", {}).get("links") or []
-        champ_body = (cache.get(champ["url"]) or {}).get("body") or ""
-        if len(champ_links) >= 12 or champ_body.count("http") >= 6:
-            PASSED[key] = False
-            REJECT_REASON[key] = "合集帖"
-            continue                                   # 汇总/合集帖：额度属于别家站点，不当一张卡
-        body = (cache.get(champ["url"]) or {}).get("body") or ""
-        links = list((cache.get(champ["url"]) or {}).get("meta", {}).get("links") or [])
-        text = f"{champ.get('title','')}\n{body}"
-        selected = _select_amount(text)
-        score, amount, unit, amount_usd = ((selected.score, selected.display, selected.unit, selected.usd)
-                                          if selected else (0.0, "", "", None))
-        tags, free = steps_of(text)
-        expiry = expiry_of(text)
-        entry_pre = pick_entry(key, (champ.get("offer") or {}).get("site") or "", links)
-        lines, src = summarize(body, champ.get("title", ""), entry_pre)
-        cd_label, cd_deadline = deadline_of(text, champ_time_for_cd := (when(champ) or now))
-        entry = entry_pre
-        gift_evidence = bool(GIFT_WORD.search(CLEAN_URL.sub(" ", text)))
-        # 免费类的专门门槛（用户：尤其免费福利要仔细甄别）：说得清"能拿到什么"才算
-        # "具体可得"词表：模型名 + 图像/视频/生图 + 额度/次数/接口 这类能核对的实物
-        concrete = bool(CONCRETE_RE.search(text))
-        strong_free = bool(re.search(r"免费试用|限时免费|白嫖|0\s*倍率|0倍率|免费使用|免费领|注册即送|无需付费", text))
-        valid = relevant_len(body)          # 所有种类都进 ev 快照（复核要用），不只免费类
-        hard = "需首充" in tags
-        lucky = "需运气" in tags
-        paid_verify = bool(re.search(r"[\d.]{1,6}\s*(?:刀|美元|美刀|\$|￥|元)\s*的?\s*(?:验证|押金|保证金|激活)",
-                                     text))
-        if hard:
-            PASSED[key] = False
-            REJECT_REASON[key] = "需首充"
-            continue                                   # 需充值才能拿的不算"鸡蛋"（那是优惠渠道，另有所属）
-        if not gift_evidence:                          # 正文/标题里没有任何发放语境 → 广告或倍率表
-            PASSED[key] = False
-            REJECT_REASON[key] = "无发放语境"
-            continue
-        if not amount and not free:                    # 连"免费"都没写、又没数字 → 站点推广，不当鸡蛋
-            PASSED[key] = False
-            REJECT_REASON[key] = "无额度无免费"
-            continue
-        if paid_verify and not amount:                 # 先掏钱验证才给用的"免费"不是鸡蛋
-            PASSED[key] = False
-            REJECT_REASON[key] = "付费验证"
-            continue
-        if amount_usd is not None and amount_usd < MIN_AMOUNT_USD:
-            PASSED[key] = False
-            REJECT_REASON[key] = "额度不足$10"
-            continue                                   # 币种额度低于下限（midalo 实测：2$ 上板）                                   # （t.me 实测：可能需要0.1刀的验证）
-
-        title_lot = bool(_LOTTERY.search(str(champ.get("title") or "")))
-        # 直接沿用所选额度的原始span窗口；显示换算、币种替换不再丢失上下文。
-        amt_win = selected.window if selected else ""
-        has_grant = bool(re.search(r"赠|送|领|注册|体验|试用|免费|解锁", amt_win))
-        # 奖品表没有紧贴发放词时仍保守按抽奖；当前注册送不被历史抽奖带偏。
-        kind = ("lottery" if (amount and (_LOTTERY.search(amt_win) or (lucky and not has_grant)))
-                else "gift" if amount
-                else "lottery" if (cd_label == "开奖" or title_lot)
-                else "free")
-        # 明确抽奖机制且没有充值门槛，视为免费参与；不能要求原帖再写一次“免费”。
-        non_paid_lottery = kind == "lottery" and not hard
-        ease = 2.0 if ((free or non_paid_lottery) and not hard) else (1.0 if not hard else -3.0)
-        ease -= 0.5 * len([t for t in tags if t in ("需回复", "需邀请码", "需拉人", "需签到", "需外网", "限量")])
-        ease -= 0.5 * len([t for t in tags if t in ("需邮箱", "需手机号", "需绑TG")])
-        if lucky and kind == "lottery":
-            # 免费参与的抽奖只轻打；需要先充值/消费才抽的重罚（原来看齐 -1.5 误伤了免费抽奖）
-            ease -= 1.5 if hard else 0.5
-        ease = max(-4.0, ease)
-        evidence = (1.0 if len(body) >= 200 else 0.0) + (1.0 if len(body) >= 600 else 0.0) + (1.0 if entry else 0.0)
-        if len(body) < 40:
-            evidence -= 2.0
-        if len(links) > 10:                             # 汇总帖（几十个站点的 aff 列表）
-            evidence -= 2.5
-        recency = 0.5 if (when(champ) or now) >= now - timedelta(days=1) else 0.0
-        total = score + ease + evidence + recency
-        if kind == "free":
-            # 免费类：必须有入口、有发放语境，且"具体可得"（正文≥150 字，或 ≥60 字 + 强发放词）
-            rich = valid >= 150 or (valid >= 60 and strong_free)
-            if not (entry and gift_evidence and concrete and rich):
-                PASSED[key] = False
-                REJECT_REASON[key] = "免费门槛"
+        old = active.get(key, {})
+        pinned = old.get("url")
+        ranked, rejected, errors = [], {}, set()
+        for member in members:
+            url = member["url"]
+            if not has_body(url):
                 continue
-        elif total < MIN_SCORE:
-            PASSED[key] = False
-            REJECT_REASON[key] = "总分不足"
-            continue
-        PASSED[key] = True
-        champ_time = when(champ) or now
-        listed = ((state or {}).get(key) or {}).get("listed_iso")
-        life_start = datetime.fromisoformat(listed).date() if listed else champ_time.date()
-        left = LIFE_DAYS - (now.date() - life_start).days
-        if left <= 0:
-            PASSED[key] = False
-            REJECT_REASON[key] = "15天到期"
-            continue
-        if cd_deadline and cd_deadline <= now.timestamp():
-            PASSED[key] = False
-            REJECT_REASON[key] = "限时已过"
-            continue                                   # 限时已过 → 到点下架（用户口径）
-        item = {
-            "key": key,
-            "brand": (champ.get("offer") or {}).get("brand") or "",
-            "amount": ("抽奖 " + amount if kind == "lottery" else amount)
-                       or ("抽奖" if kind == "lottery" else
-                           "限时免费" if "限时" in expiry else "免费试用" if "试用" in expiry else "免费福利"),
-            "kind": kind,
-            "unit": unit,
-            "score": round(total, 1),
-            "level": ("需充值" if hard else "需运气" if (kind == "lottery" and lucky) else
-                      "零门槛" if (free and not [t for t in tags if t in ("需回复", "需邀请码", "需签到", "需拉人", "需手机号", "需绑TG", "需外网")])
-                      else "低门槛"),
-            "level_class": ("hard" if hard else "luck" if (kind == "lottery" and lucky) else
-                            "free" if (free and not [t for t in tags if t in ("需回复", "需邀请码", "需签到", "需拉人", "需手机号", "需绑TG", "需外网")])
-                            else "mid"),
-            "reqs": " · ".join(tags[:4]),
-            "expiry": expiry,
-            "cd_label": cd_label,
-            "deadline": cd_deadline,
-            "lines": lines,
-            "summary_src": src,
-            "entry": entry,
-            "url": champ.get("url", ""),
-            "title": champ.get("title", ""),
-            "source": champ.get("source", ""),
-            "tags": list(champ.get("tags") or []),
-            "when": champ_time.strftime("%m-%d %H:%M"),
-            "t": champ_time.timestamp(),
-            "n": len(members),
-            "on": now.strftime("%m-%d"),            # 上架日 = 进板当天（跟 listed_iso 同一口径）
-            "left": LIFE_DAYS,
-            "listed_iso": now.date().isoformat(),   # 上架日 = 进板当天（用户口径：上架 15 天）
-            "listed_sim": champ_time.date().isoformat(),   # 草稿里按"帖子当天就上架"模拟，正式形态用 listed_iso
-            "dups": len(members),
-            "dupwhy": "offer",
-            "dupkey": "F:" + key,
-            "dupsList": [
-                {"t": m.get("title", ""), "u": m.get("url", ""), "at": m.get("created_at") or m.get("fetched_at") or ""}
-                for m in members
-            ],
-        }
-        # 整卡快照（页面直接用这份渲染；状态文件里也存它 —— 这样 store 把帖子挤出去也不影响显示）
-        item["f"] = {
-            "name": key, "brand": item["brand"], "amount": item["amount"], "level": item["level"],
-            "level_class": item["level_class"], "reqs": item["reqs"], "expiry": item["expiry"],
-            "lines": item["lines"], "entry": item["entry"], "when": item["when"], "on": item["on"],
-            "cd_label": item["cd_label"], "deadline": item["deadline"], "kind": item["kind"],
-            "amt_pre": "抽奖" if str(item["amount"]).startswith("抽奖 ") else "",
-            "amt_main": str(item["amount"])[3:] if str(item["amount"]).startswith("抽奖 ") else item["amount"],
-            "left": item["left"], "n": item["n"], "src": item["summary_src"],
-            # 证据快照：帖子出了 3 天窗口后，靠它复核（否则只能干等到 15 天）
-            "ev": {"body": len(body), "valid": valid, "concrete": concrete,
-                   "strong_free": strong_free, "entry": entry},
-        }
-        items.append(item)
+            try:
+                ranked.append((_champion_rank(member, cache), member))
+            except Exception as exc:  # 单条证据异常不能否决整组
+                errors.add(url)
+                print(f"[featured] {key}: {type(exc).__name__}（单条跳过）", file=sys.stderr)
+        ranked.sort(key=lambda pair: pair[0], reverse=True)
+        # 新活动沿用首选帖门槛；在架活动复核可继续尝试有效替补。
+        for _, champ in (ranked if old else ranked[:1]):
+            url = champ["url"]
+            try:
+                item, reason = _build_card(key, members, champ, cache, now, (state or {}).get(key, {}))
+            except Exception as exc:
+                errors.add(url)
+                print(f"[featured] {key}: {type(exc).__name__}（单条跳过）", file=sys.stderr)
+                continue
+            if item:
+                PASSED[key] = True
+                items.append(item)
+                break
+            rejected[url] = reason
+        else:
+            # 只有原帖本身的负面证据才允许剪旧卡；别的成员失败不能代替原帖复核。
+            reason = ((unavailable.get(key) or rejected.get(pinned)) if old
+                      else next(iter(rejected.values()), None))
+            if reason:
+                PASSED[key] = False
+            elif pinned in errors or (not old and errors):
+                reason = "解析异常"
+            else:
+                reason = "正文缓存缺失"
+            REJECT_REASON[key] = reason
+
     items.sort(key=lambda x: -x["t"])
     return items[:MAX_ITEMS] if len(items) > MAX_ITEMS else items
 
@@ -781,6 +908,9 @@ def merge_board(state: dict, fresh: list[dict], now: datetime,
     board, stats = [], {"kept": 0, "updated": 0, "added": 0, "dropped": 0, "pruned": 0}
     for key, old in state.items():
         listed = old.get("listed_iso") or old.get("listed_sim") or now.date().isoformat()
+        if not _active_card(old, now):
+            stats["dropped"] += 1
+            continue
         days = (now.date() - datetime.fromisoformat(listed).date()).days
         if days >= LIFE_DAYS:
             stats["dropped"] += 1
@@ -804,13 +934,19 @@ def merge_board(state: dict, fresh: list[dict], now: datetime,
             merged["f"] = dict(new["f"])
             merged["f"]["on"] = merged["on"]
             merged["f"]["left"] = merged["left"]
+            merged["f"]["listed_iso"] = listed
             if new["t"] > old.get("t", 0):
                 merged["f"]["updated"] = True                  # 有更新的同活动帖 → 卡片已刷新
                 stats["updated"] += 1
             board.append(merged)
         else:
+            old["listed_iso"] = listed
             old["left"] = LIFE_DAYS - days
             old["f"]["left"] = old["left"]
+            old["f"]["listed_iso"] = listed
+            if old.get("withdrawn"):
+                old["dupsList"] = [m for m in old.get("dupsList") or [] if m.get("u") not in old["withdrawn"]]
+                old["n"] = old["dups"] = old["f"]["n"] = len(old["dupsList"]) or 1
             board.append(old)                                  # store 里已经没有它了，照样留着
             stats["kept"] += 1
     for it in fresh_by_key.values():

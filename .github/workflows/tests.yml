@@ -62,6 +62,11 @@ jobs:
       - name: Guard tests - featured rules
         run: python3 tests/test_featured.py
 
+      - name: Guard tests - featured and fetch lifecycle
+        run: |
+          python3 tests/test_featured_lifecycle.py
+          python3 tests/test_fetch_lifecycle.py
+
       # The "近 24 小时" split and the card clock live in the page's own JS, so a
       # Python test cannot reach them.
       # NOTE: the version input is what actually pins anything - setup-node

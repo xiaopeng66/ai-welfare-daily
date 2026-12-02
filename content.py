@@ -34,7 +34,8 @@ import re
 import time
 from typing import Callable
 
-OFFER_V = 10                     # offer 规则版本：改了判定就 +1，旧行下一轮自动重判
+OFFER_V = 11                     # offer 规则版本：改了判定就 +1，旧行下一轮自动重判
+                                 # v11（2026-12-02）：补 K token、人民币符号及 USD 前后缀
                                  # v10（2026-11-05）：新增 hyapi 活动别名（见 CAMPAIGN_ALIASES）
                                  # （v8：活动级身份 offer.campaign + 亿/万 左边界放宽 + 正文不可用也写 thin；
                                  #   v7：量值边界 + …；v6：正文声明隐藏内容时只认入口形状的 URL；v5：量值单位边界 + offer 会过期重判；
@@ -269,7 +270,10 @@ MONEY = [
     # 后缀写法 `100$`（2026-10-16 实测：`送个100$额度的deepseek-v4.1-flash` 因为美元符号
     # 写在数字后面，旧模式一条都匹配不上 —— 与 `10刀` / `10美元` 同族的写法）。
     (re.compile(r"(\d+(?:\.\d+)?)\s*\$"), 1.0),
-    (re.compile(r"¥\s*(\d+(?:\.\d+)?)"), 1 / 7.0),
+    (re.compile(r"[￥¥]\s*(\d+(?:\.\d+)?)"), 1 / 7.0),
+    (re.compile(r"(\d+(?:\.\d+)?)\s*[￥¥]"), 1 / 7.0),
+    (re.compile(r"(?<![A-Za-z])USD\s*(\d+(?:\.\d+)?)", re.I), 1.0),
+    (re.compile(r"(?<![\d.])(\d+(?:\.\d+)?)\s*USD(?![A-Za-z])", re.I), 1.0),
     (re.compile(r"(\d+(?:\.\d+)?)\s*元"), 1 / 7.0),
 ]
 TOKENS = [
@@ -286,8 +290,9 @@ TOKENS = [
     (re.compile(r"(?<!\d)(\d+(?:\.\d+)?)\s*个?\s*万"), 1e4),
     (re.compile(r"(?<![A-Za-z0-9])(\d+(?:\.\d+)?)\s*[Bb](?![a-zA-Z])"), 1e9),
     (re.compile(r"(?<![A-Za-z0-9])(\d+(?:\.\d+)?)\s*[Mm](?![a-zA-Z])"), 1e6),
+    (re.compile(r"(?<![A-Za-z0-9])(\d+(?:\.\d+)?)\s*[Kk](?![a-zA-Z])"), 1e3),
 ]
-TOKENS_ASCII_UNITS = {1e9, 1e6}   # B/M 需要 token 语境；亿/万 在中文语料里基本就是数量词
+TOKENS_ASCII_UNITS = {1e9, 1e6, 1e3}   # B/M 需要 token 语境；亿/万 在中文语料里基本就是数量词
 TOKEN_CONTEXT = re.compile(r"token|词元|额度|算力|积分|credits?", re.I)
 # 「送的额度」优先：紧挨着发放动词的数才是这次要宣传的量（`领取20美元…月费99美元` 取 20）
 GIVEAWAY_NEAR = re.compile(r"(?:送|赠|领|得|给|注册|免费|白嫖|薅|发|兑换|到账)\s*[^\d]{0,6}$")
@@ -731,7 +736,8 @@ def annotate(rows: list[dict], fetch: Callable[..., str],
              stealth_fetch: Callable[..., str] | None = None, stealth_limit: int = 8,
              stealth_delay: float = 20.0, stealth_timeout: int = 60,
              stealth_budget_s: float = 420.0,
-             log: Callable[[str], None] | None = None) -> int:
+             log: Callable[[str], None] | None = None,
+             review_urls: set[str] | None = None, review_limit: int = 4) -> int:
     """给缺 offer（过期/版本落后也算）的行补判。就地改 rows，返回判定成功条数。
 
     预算按**尝试**计数（2026-10-15 审计：原来按成功数计数，一轮失败风暴会把请求放大到
@@ -749,10 +755,31 @@ def annotate(rows: list[dict], fetch: Callable[..., str],
     say = log or (lambda _m: None)
     clock = time.time() if now is None else now
     stealth_deadline = clock + max(0.0, stealth_budget_s)
-    todo = [
-        r for r in rows
-        if r.get("source", "").split("_")[0] in EXTRACTORS and _offer_stale(r, ttl_h, clock)
-    ]
+    review_set = set(review_urls or ())
+    unique = {}
+    for row in rows:
+        url = row.get("url")
+        if url in unique:
+            # 主库里的原始行优先；额外快照不能把它改成复核名额或重复请求。
+            if "_review_due_at" not in unique[url] and "_review_due_at" in row:
+                review_set.discard(url)
+            continue
+        unique[url] = row
+
+    def review_enabled(row):
+        src = row.get("source", "").split("_")[0]
+        if src == "linuxsb":
+            return os.environ.get("LINUXSB_ENABLED", "1") == "1"
+        if src == "linuxdo":
+            return os.environ.get("LINUXDO_ENABLED", "1") != "0"
+        if src == "sb":
+            return os.environ.get("SB_ENABLED", "1") != "0"
+        return True
+
+    todo = [r for r in unique.values()
+            if r.get("source", "").split("_")[0] in EXTRACTORS
+            and _offer_stale(r, ttl_h, clock)
+            and (r.get("url") not in review_set or review_enabled(r))]
     if not todo or (limit <= 0 and not stealth_fetch):
         return 0
 
@@ -792,6 +819,26 @@ def annotate(rows: list[dict], fetch: Callable[..., str],
 
     normal = [r for r in todo if r["source"].split("_")[0] not in STEALTH_SOURCES]
     stealth = [r for r in todo if r["source"].split("_")[0] in STEALTH_SOURCES]
+    review_limit = max(0, review_limit)
+    # 预留的小额复核属于原尝试预算。特殊通道最多一条，不另开抓取轮次。
+    stealth_slots = min(1, review_limit, max(0, stealth_limit)) if stealth_fetch and any(
+        r.get("url") in review_set for r in stealth) else 0
+    normal_slots = min(max(0, limit), max(0, review_limit - stealth_slots))
+
+    def schedule(candidates, budget, slots):
+        regular = [r for r in candidates if r.get("url") not in review_set]
+        reviews = sorted((r for r in candidates if r.get("url") in review_set),
+                         key=lambda r: (float(r.get("_review_due_at") or 0), _order(r)))[:slots]
+        if not reviews:
+            return regular
+        # 有普通候选时至少先做一条，再做预留复核；剩余预算继续普通候选。
+        before = min(len(regular), max(1, budget - len(reviews))) if regular else 0
+        return regular[:before] + reviews + regular[before:]
+
+    normal = schedule(normal, limit, normal_slots)
+    stealth = schedule(stealth, stealth_limit, stealth_slots)
+    review_used = 0
+    stealth_reviews = 0
     attempted = 0
     done = 0
 
@@ -802,6 +849,11 @@ def annotate(rows: list[dict], fetch: Callable[..., str],
         src = r["source"].split("_")[0]
         if per_src.get(src, 0) >= PER_SOURCE_CAP or not r.get("url"):
             continue
+        if r.get("url") in review_set:
+            if review_used >= normal_slots:
+                continue
+            r["_review_attempted_at"] = clock
+            review_used += 1
         attempted += 1                       # 尝试即计数：失败也占预算
         per_src[src] = per_src.get(src, 0) + 1
         try:
@@ -845,6 +897,12 @@ def annotate(rows: list[dict], fetch: Callable[..., str],
                 # 这一行已经因为 429 退避重试过一次 → 跳过它（否则会原地死循环），
                 # 让本轮把剩余名额给**别的**帖 —— 这才是"429 不放弃整轮"的本意。
                 continue
+            if r.get("url") in review_set:
+                if review_used >= review_limit or stealth_reviews >= 1:
+                    continue
+                r["_review_attempted_at"] = clock
+                review_used += 1
+                stealth_reviews += 1
             stealth_attempted += 1           # 尝试即计数
             try:
                 got = _fetch_with_cache(r, stealth_fetch, content_url("linuxdo", r["url"]),
@@ -856,12 +914,13 @@ def annotate(rows: list[dict], fetch: Callable[..., str],
                 say(f"[content] linux.do 源站已删（{exc}）→ 该行不再重试")
                 continue
             except RateLimited:
-                # 限速：**不算失败**（不累计熔断）、不放弃本轮剩余名额；
-                # 但同一行只给一次退避重试机会，随后本轮跳过它、把名额让给别的帖。
+                # 不计入真失败；退避后有剩余预算才换下一条，不在本轮重试该行。
                 rate_limited += 1
                 _rl_streak += 1
                 _rl_retried[id(r)] = True
-                stealth_attempted -= 1       # 限速不算"试过一条"，把名额还回去
+                # 有复核名额时整批共用尝试上限，普通候选的 429 也不能返还名额。
+                if not stealth_slots:
+                    stealth_attempted -= 1   # 无隐身复核时保留原有的名额退还
                 say(f"[content] linux.do 限速（429）→ 退避 {int(max(delay, stealth_delay) * 3)}s 后换下一条")
                 time.sleep(max(delay, stealth_delay) * 3)
                 continue

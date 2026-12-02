@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from pathlib import Path
 
 # 自己的 stdio 也钉成 UTF-8：断言文案/失败详情里会出现非 GBK 字符（✕ 🔥 🉐 等），
 # 一旦 stdout 被重定向而 PYTHONIOENCODING 没设（手工 `python tests/xxx.py > log`），
@@ -30,7 +31,6 @@ for _stream in (sys.stdout, sys.stderr):
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-GEN_PY = os.path.join(ROOT, 'generate.py')
 STORE = os.path.join(ROOT, 'data', 'topics.jsonl')
 PAGE = os.path.join(ROOT, 'docs', 'index.html')
 
@@ -64,14 +64,19 @@ _GEN_RUN = dict(capture_output=True, text=True, encoding='utf-8',
                 errors='replace', env=_GEN_ENV)
 
 
-def run_gen(args):
-    return subprocess.run(args, **_GEN_RUN)
+def run_gen(store, out):
+    # 只改 -o 不会隔离精选状态和日报：CLI 按脚本的位置找 data/。
+    with tempfile.TemporaryDirectory(prefix='site-gen-') as scratch:
+        for name in ('generate.py', 'template.html', 'featured.py', 'content.py'):
+            shutil.copyfile(os.path.join(ROOT, name), os.path.join(scratch, name))
+        return subprocess.run([sys.executable, '-B', os.path.join(scratch, 'generate.py'),
+                               '-i', store, '-o', out], **_GEN_RUN)
 
 
 def build(rows, out, store):
     with open(store, 'w', encoding='utf-8') as f:
         f.write(''.join(json.dumps(r, ensure_ascii=False) + '\n' for r in rows))
-    return run_gen([sys.executable, GEN_PY, '-i', store, '-o', out])
+    return run_gen(store, out)
 
 
 def cards_of(html):
@@ -210,7 +215,7 @@ check(cards[2]['created_at'] is None and cards[2]['id'] == '3',
 print('\n== the committed page is what the committed store renders to ==')
 if os.path.exists(STORE) and os.path.exists(PAGE):
     tmp = os.path.join(d, 'committed.html')
-    run_gen([sys.executable, GEN_PY, '-i', STORE, '-o', tmp])
+    run_gen(STORE, tmp)
     a, b = open(tmp, 'rb').read(), open(PAGE, 'rb').read()
     # 抹平两类"非 store 输入"后再逐字节比较：
     #   ① PICK_BAKED_AT：倒计时基准，每次生成都不同；
@@ -332,19 +337,24 @@ _fake.update = lambda *a, **k: (
 _fake.REJECT_REASON = {}
 _old_mod = _sys.modules.get('featured')
 _old_report = _g.FEATURED_REPORT
-_sys.modules['featured'] = _fake
-_g.FEATURED_REPORT = os.path.join(tempfile.mkdtemp(), 'report.jsonl')
-try:
-    _payload, _baked = _g.build_featured([{'fetched_at': '2026-10-01T00:00:00+00:00'}])
-    check(_payload and 'updated' not in _payload[0]['f'],
-          'build_featured 剥掉 updated（页面回到 store 的纯函数）', _payload)
-    check(_baked > 0, 'baked_at 仍来自数据时间戳', _baked)
-finally:
-    _g.FEATURED_REPORT = _old_report
-    if _old_mod is None:
-        _sys.modules.pop('featured', None)
-    else:
-        _sys.modules['featured'] = _old_mod
+with tempfile.TemporaryDirectory(prefix='site-report-') as report_dir:
+    _sys.modules['featured'] = _fake
+    _g.FEATURED_REPORT = Path(report_dir) / 'report.jsonl'
+    try:
+        _payload, _baked = _g.build_featured([{'fetched_at': '2026-10-01T00:00:00+00:00'}])
+        check(_payload and 'updated' not in _payload[0]['f'],
+              'build_featured 剥掉 updated（页面回到 store 的纯函数）', _payload)
+        check(_baked > 0, 'baked_at 仍来自数据时间戳', _baked)
+        _report = _g.FEATURED_REPORT
+        _raw = _report.read_bytes() if _report.exists() else b''
+        check(_raw.count(b'\n') == 1 and _raw.endswith(b'\n') and b'\r' not in _raw,
+              '精选日报实际追加一行 LF（Windows 也不写 CRLF）', _raw)
+    finally:
+        _g.FEATURED_REPORT = _old_report
+        if _old_mod is None:
+            _sys.modules.pop('featured', None)
+        else:
+            _sys.modules['featured'] = _old_mod
 # 注入后的页面里：tones/order 表和 CSS 色规则都必须真实落在 index.html 上
 _site_html = open(os.path.join(ROOT, 'docs', 'index.html'), encoding='utf-8').read()
 _tones = re.search(r'const tones=(\{[^}]*\});', _site_html)

@@ -42,6 +42,10 @@ import time as _time
 
 import content as c  # noqa: E402
 
+# 连最早的隐身通道用例也隔离；任何测试都不能读写生产正文缓存。
+_suite_cache = tempfile.TemporaryDirectory(prefix="content-tests-")
+c.CACHE_DIR = _suite_cache.name
+
 FX = os.path.join(os.path.dirname(os.path.abspath(__file__)), "evidence", "content-20261015")
 RESULTS = []
 
@@ -713,6 +717,241 @@ try:
 finally:
     c.CACHE_DIR = old_cache
     shutil.rmtree(tmp, ignore_errors=True)
+
+print("\n== 量值单位与在架复核调度")
+# content 的额度判断仍保留原领额度语境/价格排除/展示门槛；只补等价写法。
+for text, want in [("免费送5K token", 5_000.0), ("注册领2k tokens", 2_000.0)]:
+    check(c.amount_of(text)[1] == want, f"token K 单位取值正确（{text}）", c.amount_of(text))
+for text in ("￥70", "¥70", "70￥", "70¥"):
+    check(abs(c.amount_of(text)[0] - 10.0) < 1e-9,
+          f"人民币符号前后缀都能换算为 USD（{text}）", c.amount_of(text))
+for text, want in [("USD 12.5", 12.5), ("12.5 USD", 12.5)]:
+    check(c.amount_of(text)[0] == want, f"USD 标识完整前后缀取值（{text}）", c.amount_of(text))
+check(c.amount_of("paidUSD12") [0] == 0.0 and c.amount_of("12 USDX") [0] == 0.0,
+      "USD 必须是完整标识，不能从相邻字母中误识别")
+check(c.amount_of("注册送2K token") [2] == "",
+      "K token 数仍受 MIN_TOKEN_LABEL 约束，不生成低量值标签")
+check(c.amount_of("需买￥70套餐") [0] == 0.0,
+      "新增人民币写法仍遵守价格语境排除")
+
+import inspect as _inspect
+_REVIEW_API = "review_urls" in _inspect.signature(c.annotate).parameters
+check(_REVIEW_API, "annotate 提供末尾可选 review_urls / review_limit API")
+if _REVIEW_API:
+    _review_saved_env = {key: os.environ.get(key) for key in ("LINUXSB_ENABLED", "LINUXDO_ENABLED", "SB_ENABLED")}
+    os.environ.update({key: "1" for key in _review_saved_env})
+    _review_now = _time.time()
+    _review_created = _dt.datetime.fromtimestamp(_review_now - 3600, _dt.timezone.utc).isoformat()
+    _review_body = ('<div class="post-readability-content">测试正文长度超过三十字，'
+                    '网址 https://review-target.example/register 领取额度</div>')
+    _review_ld_body = json.dumps({"post_stream": {"posts": [{"cooked":
+        "A sufficiently long offline review body at https://review-target.example/register with token credits"}]}})
+
+    def _review_row(url, source="linuxsb_review", due=0, created=None, offer=None):
+        row = {"id": "review-" + url.rsplit("/", 1)[-1], "source": source,
+               "url": url, "title": "离线复核候选", "created_at": created or _review_created,
+               "_review_due_at": due,
+               "offer": offer or {"v": c.OFFER_V, "key": "old.example", "at": 0}}
+        return row
+
+    def _normal_row(url, created=None):
+        return {"id": "normal-" + url.rsplit("/", 1)[-1], "source": "linuxsb_welfare",
+                "url": url, "title": "新候选", "created_at": created or _review_created}
+
+    print("-- URL 去重、正常候选优先、复核 due 轮转")
+    _calls = []
+
+    def _review_fetch(url, timeout=20):
+        _calls.append(url)
+        return _review_body
+
+    _normal_old = _normal_row("https://linux.sb/topic/normal-old",
+                              _dt.datetime.fromtimestamp(_review_now - 7200, _dt.timezone.utc).isoformat())
+    _normal_new = _normal_row("https://linux.sb/topic/normal-new")
+    _duplicate_review = _review_row(_normal_old["url"], due=0)
+    _review_old_due = _review_row("https://linux.sb/topic/review-old-due", due=0,
+                                  created=_dt.datetime.fromtimestamp(_review_now - 100 * 3600,
+                                                                      _dt.timezone.utc).isoformat())
+    _review_new_due = _review_row("https://linux.sb/topic/review-new-due", due=100)
+    _dedupe_rows = [_normal_old, _normal_new, _duplicate_review, _review_new_due, _review_old_due]
+    _dn = c.annotate(_dedupe_rows, _review_fetch, limit=3, delay=0, now=_review_now,
+                     review_urls={r["url"] for r in _dedupe_rows[2:]}, review_limit=2,
+                     log=lambda _m: None)
+    check(_dn == 3 and len(_calls) == len(set(_calls)) == 3,
+          "同一次 annotate 按 URL 去重且普通预算总量不超 limit", (_dn, _calls))
+    check(_calls[0] == _normal_new["url"], "有复核名额时仍优先处理最新普通候选", _calls)
+    check(_calls[1:] == [_review_old_due["url"], _review_new_due["url"]],
+          "复核子队列先按 _review_due_at 升序，再按常规顺序打平", _calls)
+    check("_review_attempted_at" not in _duplicate_review
+          and _review_old_due.get("_review_attempted_at") == _review_now
+          and _review_new_due.get("_review_attempted_at") == _review_now,
+          "只在真正尝试的复核行上写 clock 临时字段",
+          [_duplicate_review, _review_old_due, _review_new_due])
+
+    print("-- 复核总名额、隐身通道上限、限速熔断")
+    _normal_reviews = [_review_row(f"https://linux.sb/topic/nr{i}", due=i)
+                       for i in range(7)]
+    _stealth_reviews = [_review_row(f"https://linux.do/t/topic/sr{i}", "linuxdo_review", due=i)
+                        for i in range(5)]
+    _stealth_regular = [{"id": "stealth-regular", "source": "linuxdo_welfare",
+                        "url": "https://linux.do/t/topic/regular", "title": "普通隐身行",
+                        "created_at": _review_created}]
+    _all_calls = []
+
+    def _normal_track(url, timeout=20):
+        _all_calls.append(("normal", url))
+        return _review_body
+
+    def _stealth_track(url, timeout=60):
+        _all_calls.append(("stealth", url))
+        return _review_ld_body
+
+    _all_rows = _normal_reviews + _stealth_reviews + _stealth_regular
+    _total_review_done = c.annotate(
+        _all_rows, _normal_track, limit=20, delay=0, now=_review_now,
+        stealth_fetch=_stealth_track, stealth_limit=2, stealth_delay=0,
+        stealth_budget_s=60, review_urls={r["url"] for r in _normal_reviews + _stealth_reviews},
+        review_limit=4, log=lambda _m: None)
+    _attempted_reviews = [r for r in _normal_reviews + _stealth_reviews
+                          if r.get("_review_attempted_at") == _review_now]
+    _attempted_stealth_reviews = [r for r in _stealth_reviews
+                                  if r.get("_review_attempted_at") == _review_now]
+    check(len(_attempted_reviews) == 4 and len(_attempted_stealth_reviews) == 1,
+          "普通/隐身复核合计不超 review_limit，隐身复核最多 1 条",
+          (len(_attempted_reviews), len(_attempted_stealth_reviews), _all_calls))
+    check(sum(kind == "stealth" for kind, _url in _all_calls) <= 2
+          and len(_all_calls) <= 20 + 2,
+          "复核与普通候选共用既有 normal/stealth 总预算", _all_calls)
+    check(_total_review_done == len(_all_calls), "返回值仍是成功判定行数", _total_review_done)
+
+    print("-- 关闭源、失败/429 熔断、已删帖与新鲜缓存")
+    _saved_linuxsb = os.environ.get("LINUXSB_ENABLED")
+    os.environ["LINUXSB_ENABLED"] = "0"
+    try:
+        _disabled = _review_row("https://linux.sb/topic/disabled")
+        _disabled_calls = []
+        _disabled_done = c.annotate([_disabled],
+            lambda url, timeout=20: _disabled_calls.append(url) or _review_body,
+            limit=5, delay=0, now=_review_now, review_urls={_disabled["url"]},
+            review_limit=4, log=lambda _m: None)
+    finally:
+        if _saved_linuxsb is None:
+            os.environ.pop("LINUXSB_ENABLED", None)
+        else:
+            os.environ["LINUXSB_ENABLED"] = _saved_linuxsb
+    check(_disabled_done == 0 and not _disabled_calls and "_review_attempted_at" not in _disabled,
+          "LINUXSB_ENABLED=0 时复核不发请求也不标记已尝试", (_disabled_done, _disabled_calls, _disabled))
+
+    _saved_linuxdo = os.environ.get("LINUXDO_ENABLED")
+    os.environ["LINUXDO_ENABLED"] = "0"
+    try:
+        _ld_disabled = _review_row("https://linux.do/t/topic/disabled", "linuxdo_review")
+        _ld_calls = []
+        _ld_disabled_done = c.annotate([_ld_disabled], _normal_track, limit=5, delay=0,
+            now=_review_now, stealth_fetch=_stealth_track, stealth_limit=3, stealth_delay=0,
+            review_urls={_ld_disabled["url"]}, review_limit=4, log=lambda _m: None)
+    finally:
+        if _saved_linuxdo is None:
+            os.environ.pop("LINUXDO_ENABLED", None)
+        else:
+            os.environ["LINUXDO_ENABLED"] = _saved_linuxdo
+    check(_ld_disabled_done == 0 and "_review_attempted_at" not in _ld_disabled,
+          "LINUXDO_ENABLED=0 时隐身复核遵守源开关", (_ld_disabled_done, _ld_disabled))
+
+    _fail_review = _review_row("https://linux.sb/topic/failure")
+    _fail_calls = []
+    def _review_fail(url, timeout=20):
+        _fail_calls.append(url)
+        raise OSError("injected offline failure")
+    _fail_done = c.annotate([_fail_review], _review_fail, limit=1, delay=0,
+        now=_review_now, review_urls={_fail_review["url"]}, review_limit=4,
+        log=lambda _m: None)
+    check(_fail_done == 0 and len(_fail_calls) == 2
+          and _fail_review.get("_review_attempted_at") == _review_now
+          and "offer" in _fail_review,
+          "普通复核失败重试仍限于一行、记录尝试时刻且不误写 offer",
+          (_fail_done, _fail_calls, _fail_review))
+
+    _dead_review = _review_row("https://linux.sb/topic/deleted")
+    _dead_calls = []
+    def _review_deleted(url, timeout=20):
+        _dead_calls.append(url)
+        raise _ue.HTTPError(url, 404, "Not Found", None, None)
+    c.annotate([_dead_review], _review_deleted, limit=1, delay=0, now=_review_now,
+        review_urls={_dead_review["url"]}, review_limit=4, log=lambda _m: None)
+    _deleted_again = c.annotate([_dead_review], _review_deleted, limit=1, delay=0,
+        now=_review_now + 1, review_urls={_dead_review["url"]}, review_limit=4,
+        log=lambda _m: None)
+    check(_deleted_again == 0 and len(_dead_calls) == 1
+          and _dead_review["offer"].get("deleted") is True,
+          "404 复核标记源站已删，后续复核不请求、不复活", (_dead_calls, _dead_review))
+
+    _cached_review = _review_row("https://linux.sb/topic/fresh-cache")
+    c._cache_save(_cached_review["url"], "新鲜缓存正文支持模型API和免费领取额度，可离线重判。" * 3, {})
+    _cached_calls = []
+    _cached_done = c.annotate([_cached_review],
+        lambda url, timeout=20: _cached_calls.append(url) or _review_body,
+        limit=1, delay=0, now=_review_now, review_urls={_cached_review["url"]},
+        review_limit=4, log=lambda _m: None)
+    check(_cached_done == 1 and not _cached_calls,
+          "新鲜正文缓存可以本地重判，但不产生源站请求", (_cached_done, _cached_calls))
+
+    _rl_review = _review_row("https://linux.sb/topic/review-rate-limit")
+    _rl_calls = []
+    def _review_rate_limited(url, timeout=20):
+        _rl_calls.append(url)
+        raise _ue.HTTPError(url, 429, "Too Many Requests", None, None)
+    c.annotate([_rl_review], _review_rate_limited, limit=1, delay=0, now=_review_now,
+               review_urls={_rl_review["url"]}, log=lambda _m: None)
+    check(len(_rl_calls) == 1 and _rl_review.get("_review_attempted_at") == _review_now
+          and not _rl_review["offer"].get("deleted"),
+          "复核429只记录尝试，不热重试、不误判删除", (_rl_calls, _rl_review))
+
+    # 不看日志计数，直接数发给隐身 fetcher 的尝试（429 本身不重试）。
+    for _case, _limited, _with_review, _want_calls in (
+        ("复核429计入隐身批次的尝试上限", "review", True, 8),
+        ("混合批次中普通候选429也计入隐身尝试上限", "regular-0", True, 8),
+        ("纯普通隐身批次的429保持原有名额退还", "regular-0", False, 9),
+    ):
+        _prefix = f"https://linux.do/t/topic/budget-429-{_limited}-{_with_review}"
+        _mixed_rows = [{"id": f"regular-{i}", "url": f"{_prefix}-regular-{i}",
+                        "source": "linuxdo_welfare", "title": "普通隐身候选",
+                        "created_at": _review_created} for i in range(8 if _with_review else 9)]
+        _mixed_review = _review_row(f"{_prefix}-review", "linuxdo_review")
+        _mixed_urls = set()
+        if _with_review:
+            _mixed_rows.append(_mixed_review)
+            _mixed_urls.add(_mixed_review["url"])
+        _mixed_calls = []
+        _limited_url = f"{_prefix}-{_limited}.json"
+
+        def _stealth_rate_limited(url, timeout=60):
+            _mixed_calls.append(url)
+            if url == _limited_url:
+                raise _ue.HTTPError(url, 429, "Too Many Requests", None, None)
+            return _review_ld_body
+
+        _mixed_done = c.annotate(_mixed_rows, _normal_track, limit=0, delay=0,
+            stealth_fetch=_stealth_rate_limited, stealth_limit=8, stealth_delay=0,
+            review_urls=_mixed_urls, log=lambda _m: None)
+        check(len(_mixed_calls) == _want_calls and _mixed_done == _want_calls - 1
+              and _mixed_calls.count(_limited_url) == 1
+              and (not _with_review or _mixed_review.get("_review_attempted_at")),
+              _case, {"expected": _want_calls, "calls": len(_mixed_calls), "done": _mixed_done})
+
+    _wall_review = _review_row("https://linux.do/t/topic/review-budget", "linuxdo_review")
+    _wall_calls = []
+    c.annotate([_wall_review], _normal_track, limit=5, delay=0,
+               now=_time.time() - 100, stealth_fetch=lambda *a: _wall_calls.append(a),
+               stealth_limit=3, stealth_budget_s=1,
+               review_urls={_wall_review["url"]}, log=lambda _m: None)
+    check(not _wall_calls and "_review_attempted_at" not in _wall_review,
+          "复核同样受特殊通道墙钟预算约束", _wall_review)
+    for _env_key, _env_value in _review_saved_env.items():
+        if _env_value is None:
+            os.environ.pop(_env_key, None)
+        else:
+            os.environ[_env_key] = _env_value
 
 print(f"\n{sum(RESULTS)}/{len(RESULTS)} checks passed")
 sys.exit(0 if all(RESULTS) else 1)

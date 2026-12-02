@@ -2212,6 +2212,13 @@ def main():
     #   (a) 标题带结束标记 —— 纯函数判定、不花请求，每轮都能清（实测积了 24 条）；
     #   (b) 源站这一轮看成了、这行却已不在列表里，且探到 404/410。
     # 源站失败的轮次绝不走 (b)：那时「不在列表里」只说明我们没看到，不说明帖子没了。
+    withdrawals = {t["url"]: "ended" for t in [*merged.values(), *fetched_pre]
+                   if t.get("url") and ended_title(t)}
+    # 正文层以前已确认的404也立即清理，不等下一次列表外探测。
+    deleted_keys = [k for k, t in merged.items() if (t.get("offer") or {}).get("deleted")]
+    for k in deleted_keys:
+        withdrawals[merged[k]["url"]] = "404/410"
+        merged.pop(k)
     stale_keys = [k for k, t in merged.items() if ended_title(t)]
     # 本轮**新抓到的**已结束标题同样要能删掉旧行：它们被闸门滤在 merge 之前，
     # 只有拿闸门前的 fetched_pre 才看得到（2026-10-15 审计复现的"过期帖永不刷新"）。
@@ -2295,6 +2302,7 @@ def main():
         for k, t in window:
             if probe_deleted(t["url"]):
                 gone_keys.append(k)
+                withdrawals[t["url"]] = "404/410"
         for k in gone_keys:
             merged.pop(k, None)
         print(
@@ -2353,9 +2361,22 @@ def main():
     # 同 offer 刷屏（muse 30 亿实测近 48h 22 条 / 22 个标题，占线上整页 10.3%）。
     # 预算（每轮条数 / 单源上限）、礼貌间隔、缓存与降级都在 content.annotate 里；
     # 抓不到就跳过、下轮再试 —— 正文层失败只影响折叠，绝不影响入库。
+    featured_state = os.path.join(os.path.dirname(args.output) or ".", "featured.jsonl")
+    content_rows = [t for _k, t in merged_items]
+    review_rows = []
     if args.content_limit > 0:
         try:
             import content as content_layer
+            try:
+                import featured as featured_layer
+                review_rows = featured_layer.review_candidates(
+                    featured_layer.load_state(featured_state), content_rows, datetime.now(featured_layer.CST),
+                    cache_fresh=lambda url: bool(content_layer._cache_load(url, content_layer.DEFAULT_TTL_H)))
+                review_rows = [r for r in review_rows if r.get("url") not in withdrawals]
+            except Exception as exc:
+                print(f"[featured] 复核队列暂不可用：{type(exc).__name__}", file=sys.stderr)
+            # 复核行只进正文队列，不能重新占用主列表活动窗口。
+            content_rows.extend(review_rows)
             # linux.do 的正文匿名拿不到（Cloudflare 403），走 scrapling 隐身浏览器 ——
             # 与它的列表抓取同一条路。装不上 scrapling / LINUXDO_ENABLED=0 时不给这个
             # 抓取器，该源的行就不写 offer（行为与 v1 相同）。
@@ -2376,7 +2397,8 @@ def main():
                 except ImportError:
                     print("[content] scrapling 不可用 → linux.do 正文跳过", file=sys.stderr)
             content_layer.annotate(
-                [t for _k, t in merged_items], fetch, limit=args.content_limit,
+                content_rows, fetch, limit=args.content_limit,
+                review_urls={r["url"] for r in review_rows}, review_limit=4,
                 stealth_fetch=stealth, stealth_limit=stealth_limit,
                 stealth_delay=max(0.0, args.content_stealth_delay),
                 stealth_budget_s=max(0.0, args.content_stealth_budget),
@@ -2384,6 +2406,19 @@ def main():
             )
         except Exception as exc:          # 正文层永不拖垮主链
             print(f"[content] annotate failed (ignored): {exc!r}", file=sys.stderr)
+
+    for t in content_rows:
+        if t.get("url") and (t.get("offer") or {}).get("deleted"):
+            withdrawals[t["url"]] = "404/410"
+    merged_items = [(k, t) for k, t in merged_items if t.get("url") not in withdrawals]
+    # fetch与generate是两个进程。URL级证据写进既有精选状态，普通窗口淘汰不产生事件。
+    try:
+        import featured as featured_layer
+        featured_layer.record_evidence(featured_state, withdrawals, review_rows)
+    except Exception as exc:
+        if withdrawals and os.path.exists(featured_state):
+            raise RuntimeError("精选撤稿证据未能交接，拒绝发布不确定快照") from exc
+        print(f"[featured] 证据交接跳过：{type(exc).__name__}", file=sys.stderr)
 
     # 正文层会**改写活动身份**（临时标题 offer → 正文判出的正式 offer）：裁剪时按同一
     # 标题折叠的两行，补判后可能被判成两份不同 offer → 活动数回升，写进 store 的活动
