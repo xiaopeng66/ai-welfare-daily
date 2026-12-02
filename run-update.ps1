@@ -257,20 +257,24 @@ if ($rc -ne 0) { Log "FAIL generate exit=$rc"; exit 1 }
 # Running them here turns an hour of red CI plus a mail into a local, loud,
 # zero-side-effect refusal.
 #
-# Run the same Python guards as CI, including featured lifecycle and fallback（test_content.py 2026-10-15 接入：
-# 正文层的 offer 判定此前不被任何守卫覆盖）: the parsers encode the markup
-# anomalies that silently dropped rows, and test_guards injects each failure
-# mode. Before 2026-10-12 this step ran test_site.py alone, so a parser
-# regression was only caught by CI (or by hand) -- the local pipeline could
-# publish a page built by a broken parser.
+# Run the same Python guards as CI, including featured and the lifecycle suites
+# （test_content.py 2026-10-15 接入：正文层的 offer 判定此前不被任何守卫覆盖）:
+# the parsers encode the markup anomalies that silently dropped rows, and
+# test_guards injects each failure mode. Before 2026-10-12 this step ran
+# test_site.py alone, so a parser regression was only caught by CI (or by hand)
+# -- the local pipeline could publish a page built by a broken parser.
 #
-# All guards are offline and must pass before the publisher can write git.
-Log 'step 2.5/3 guard suites (fetch / site / content / featured / fallback)'
+# test_fallback_gate.py is deliberately NOT here: it replays the Actions workflow
+# YAML inside bash and builds temp git remotes from Windows paths (E:\...), which
+# MSYS bash and git read as scp hosts. That failure says nothing about this leg,
+# which never runs that YAML -- it stays a CI-only suite (tests.yml runs it).
+#
+# All guards below are offline and must pass before the publisher can write git.
+Log 'step 2.5/3 guard suites (guards / parsers / site / ab-rules / content / featured)'
 foreach ($suite in @('tests/test_guards.py', 'tests/test_parsers.py',
                      'tests/test_site.py', 'tests/test_ab_rules.py',
                      'tests/test_content.py', 'tests/test_featured.py',
-                     'tests/test_featured_lifecycle.py', 'tests/test_fetch_lifecycle.py',
-                     'tests/test_fallback_gate.py')) {
+                     'tests/test_featured_lifecycle.py', 'tests/test_fetch_lifecycle.py')) {
     $rc = Run-Py -Label $suite -PyArgs @($suite)
     if ($rc -ne 0) {
         Log "FAIL $suite exit=$rc - refusing to commit: the generated page does not match the store/generator"
