@@ -1262,7 +1262,10 @@ def fetch_linuxdo_welfare() -> list:
         raw = None
         for attempt in (1, 2):
             try:
-                page = StealthyFetcher.fetch(url, headless=True, timeout=90000)
+                # 2026-12-08：Scrapling 自带的 Chromium 指纹已被 linux.do 的
+                # Cloudflare 识别（403/429「Just a moment」）；实测换成机器上
+                # 安装的真实 Chrome（real_chrome=True）后 200 直过，且比 solver 快。
+                page = StealthyFetcher.fetch(url, headless=True, real_chrome=True, timeout=90000)
                 body = page.body if isinstance(page.body, str) else page.body.decode("utf-8", "replace")
                 if page.status == 429 and attempt == 1:
                     print(
@@ -2387,7 +2390,9 @@ def main():
                     from scrapling import StealthyFetcher
 
                     def stealth_fetch(url: str, timeout: int = 60) -> str:
-                        page = StealthyFetcher.fetch(url, headless=True, timeout=timeout * 1000)
+                        # 与列表抓取同理（2026-12-08）：必须用真实 Chrome，
+                        # 自带 Chromium 会被 linux.do 的 Cloudflare 直接拦住。
+                        page = StealthyFetcher.fetch(url, headless=True, real_chrome=True, timeout=timeout * 1000)
                         raw = page.body if isinstance(page.body, str) else page.body.decode("utf-8", "replace")
                         if page.status != 200 or len(raw) < 200:
                             raise RuntimeError(f"linux.do 正文 HTTP {page.status}")

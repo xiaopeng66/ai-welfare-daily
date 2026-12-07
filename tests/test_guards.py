@@ -551,12 +551,13 @@ _ld_good = json.dumps({'topic_list': {'topics': _ld_topics}}) + ' ' * 1500  # �
 _orig_scrapling = sys.modules.get('scrapling')
 _orig_sleep = mod.time.sleep
 
-_ld_calls, _ld_slept = [], []
+_ld_calls, _ld_slept, _ld_kwargs = [], [], []
 mod.time.sleep = lambda s: _ld_slept.append(s)
 
 # ① 首次 429 → 退避一次后成功：两页都要拿到
-def _f_429_then_ok(url, headless=True, timeout=0):
+def _f_429_then_ok(url, headless=True, timeout=0, **kwargs):
     _ld_calls.append(url)
+    _ld_kwargs.append(kwargs)
     return _FakePage(429, 'x' * 2000) if len(_ld_calls) == 1 else _FakePage(200, _ld_good)
 
 
@@ -571,8 +572,9 @@ check(len(_rows) == 10, 'a 429 on the first attempt is retried and the page is r
 check(_ld_slept == [30], 'the retry waits before re-requesting (not a hot loop)', _ld_slept)
 
 # ② 一直 429 → 放弃并停止，不再去打第二页（也不该被记成「status=200 失败」）
-def _f_always_429(url, headless=True, timeout=0):
+def _f_always_429(url, headless=True, timeout=0, **kwargs):
     _ld_calls.append(url)
+    _ld_kwargs.append(kwargs)
     return _FakePage(429, 'x' * 2000)
 
 
@@ -587,8 +589,9 @@ check(len(_ld_calls) == 2, 'after a persistent 429 page 1 gives up (2 attempts, 
       len(_ld_calls))
 
 # ③ 全 200 → 恰好两页两次请求、零睡眠（重试不能拖慢正常路径）
-def _f_ok(url, headless=True, timeout=0):
+def _f_ok(url, headless=True, timeout=0, **kwargs):
     _ld_calls.append(url)
+    _ld_kwargs.append(kwargs)
     return _FakePage(200, _ld_good)
 
 
@@ -597,10 +600,16 @@ sys.modules['scrapling'] = types.SimpleNamespace(
 mod.FETCH_ERRORS.clear()
 _ld_calls.clear()
 _ld_slept.clear()
+_ld_kwargs.clear()
 _rows = _real_fetch_linuxdo_welfare()
 check(len(_rows) == 10 and len(_ld_calls) == 2 and not _ld_slept,
       'the healthy path fetches each page exactly once and never sleeps',
       f'{len(_rows)} rows, {len(_ld_calls)} requests, slept={_ld_slept}')
+# 2026-12-08：linux.do 的 Cloudflare 只放行真实 Chrome，自带 Chromium 一律 429。
+# 把「必须带 real_chrome=True」钉在这里，防止有人把这行删回去造成全源静默。
+check(all(k.get('real_chrome') is True for k in _ld_kwargs),
+      'linux.do fetch must use the real Chrome binary (CF only passes it)',
+      f'{_ld_kwargs}')
 
 # ④ 开关关掉时必须直接返回、一个请求都不发（CI 靠这条不把 linux.do 打成红灯；
 #   同时把「环境变量确实被尊重」这件事钉住，免得哪天有人把开关挪走还以为 CI 是安全的）
