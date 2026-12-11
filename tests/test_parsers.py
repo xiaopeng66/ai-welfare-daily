@@ -765,10 +765,10 @@ for title in ['仅需1分钟即可完成', '仅需1步', '仅需30秒']:
 # --------------------------------------------------------------------------
 # NextBuf (NB 社区, www.nextbuf.com) listing.
 #
-# 这个源没有可用的绝对时间：列表与主题页给的都是相对时间（"17天前"），主题页也
-# 没有 article:published_time。created_at 因此只能是估算，规则一改 store 里所有
-# nextbuf 行的排序与淘汰顺序就整体挪位 —— 那种改动在 --dump-candidates 里看不出来，
-# 所以把归整规则和「每行只认自己的时间」都钉在这里。
+# 2026-12-11 站点从 PHP 升到 Go 版：列表行变成 <article data-topic-id>，发帖时间
+# 在 .topic-sub 的 <time datetime>（绝对时间，可以直接 verified）；卡片顶部的
+# .card-time 是最后回复时间，绝不能拿来当发帖时间。缺 datetime 的个别行仍回落到
+# 相对时间估算（归整规则照旧钉住）。
 # --------------------------------------------------------------------------
 from datetime import datetime, timezone  # noqa: E402  (本段自足，见文件头说明)
 from urllib.error import URLError  # noqa: E402
@@ -799,49 +799,63 @@ print('\n== nextbuf 列表：剥徽章、只认该行自己的发帖时间 ==')
 
 
 def nb_page(items):
-    """items: [(tid, badge, title, rel)] -> 一段列表 HTML（含「最后回复」干扰段）。"""
+    """items: [(tid, badge, title, rel, iso)] -> 新版列表 HTML（含「最后回复」干扰段）。
+
+    2026-12-11 站点升 Go 版：每行 <article data-topic-id>，标题在
+    a.topic-title，发帖时间在 .topic-sub 的 <time datetime>；卡片顶部的
+    .card-time 是最后回复时间（故意放一个不同的值当干扰）。
+    """
     out = []
-    for tid, badge, title, rel in items:
-        b = f'<span class="topic-badge {badge}" title="{badge}主题">{badge}</span> ' if badge else ''
-        meta = ('<div class="topic-footer-meta"><a href="/go/chat" class="meta-node-pill">闲聊</a>'
-                f'<span>{rel or ""}</span> · <span class="meta-last-reply">最后回复来自 '
-                '<a href="/u/z">z</a><span>5分钟前</span></span></div></div>')
-        out.append('<div class="topic-body"><div class="topic-headline">'
-                   f'<a href="/t/{tid}" class="topic-title-link " data-tid="{tid}" style="">{b}{title}</a>'
-                   '</div>' + meta)
+    for tid, badge, title, rel, iso in items:
+        b = (f'<span class="topic-enhancement-card" data-enhancement="redpacket">'
+             f'<span class="topic-enhancement-name">{badge}</span>'
+             f'<span aria-hidden="true">·</span><span>剩 1 份</span></span> ') if badge else ''
+        t = (f'<time datetime="{iso}" title=""> <span class="sr-only">发帖时间 </span>{rel or ""}</time>'
+             if iso else f'<time><span class="sr-only">发帖时间 </span>{rel or ""}</time>')
+        out.append(
+            f'<article class="topic-row" data-topic-id="{tid}">'
+            '<div class="topic-main"><div class="card-author-row">'
+            '<time class="card-time" datetime="2026-10-08T11:00:00Z">5 分钟前</time>'
+            '</div>'
+            f'<h2 class="topic-title-line"><a class="topic-title" href="/t/{tid}">{b}{title}</a></h2>'
+            f'<div class="topic-sub"><a class="topic-node-tag" href="/go/chat">闲聊</a>{t}</div>'
+            '</div></article>')
     return ''.join(out)
 
 
 NB_NOW = datetime(2026, 10, 8, 12, 0, tzinfo=timezone.utc)   # = 20:00 CST
 rows = mod.parse_nextbuf_listing(nb_page([
-    ('160', 'redpacket', '0.1 倍率opus5', '1月前'),
-    ('291', 'pinned', '新UI很舒服', '31分钟前'),
+    ('160', '红包', '0.1 倍率opus5', '4 天前', '2026-10-04T09:15:00Z'),
+    ('291', '', '新UI很舒服', '31分钟前', '2026-10-08T11:31:00Z'),
 ]), now=NB_NOW)
 check(len(rows) == 2, 'two rows parsed', len(rows))
 check(rows[0]['title'] == '0.1 倍率opus5',
-      '回帖红包徽章不进标题（否则闸门按平台内货币放行闲聊帖）', rows[0]['title'])
-check(rows[1]['title'] == '新UI很舒服', '置顶徽章同样剥掉', rows[1]['title'])
+      '红包徽章（含「· 剩 N 份」嵌套文本）不进标题', rows[0]['title'])
+check(rows[1]['title'] == '新UI很舒服', '无徽章标题原样', rows[1]['title'])
 check(rows[0]['url'] == f'{mod.BASE_NEXTBUF}/t/160', 'url built from the id', rows[0]['url'])
-check(rows[0]['created_at'] == '2026-08-31T16:00:00+00:00',
-      '1月前 -> 当月 1 号（CST）', rows[0]['created_at'])
-check(rows[1]['created_at'] == '2026-10-08T11:00:00+00:00',
-      '31分钟前 -> 本小时桶', rows[1]['created_at'])
-check(not any(r['published_verified'] for r in rows),
-      '估算时间不冒充 verified 发布时间', [r.get('published_verified') for r in rows])
+check(rows[0]['created_at'] == '2026-10-04T09:15:00+00:00',
+      '发帖时间取 .topic-sub 的绝对 datetime', rows[0]['created_at'])
+check(rows[1]['created_at'] == '2026-10-08T11:31:00+00:00',
+      '第二行同样取绝对 datetime', rows[1]['created_at'])
+check(all(r['published_verified'] for r in rows),
+      '绝对时间可以标 verified 发布时间', [r.get('published_verified') for r in rows])
 
-print('\n== 同一行里的「最后回复 5分钟前」不能被当成发帖时间 ==')
-check(rows[0]['created_at'] != mod.nextbuf_created_at('5分钟前', now=NB_NOW),
-      '第一行用的是自己的 1月前，不是后面那段回复时间', rows[0]['created_at'])
+print('\n== 卡片顶部的「最后回复」时间不能被当成发帖时间 ==')
+check(rows[0]['created_at'] != '2026-10-08T11:00:00+00:00',
+      '第一行用的是自己的发帖时间，不是 .card-time 的回复时间', rows[0]['created_at'])
 
-print('\n== 丢掉相对时间的行不能吃掉邻行的时间 ==')
+print('\n== 缺 datetime 的行回落到相对时间估算，且不冒充 verified ==')
 rows2 = mod.parse_nextbuf_listing(nb_page([
-    ('77', '', '公益站 体验金', ''),
-    ('78', '', '中转站 额度', '2天前'),
+    ('77', '', '公益站 体验金', '', None),
+    ('78', '', '中转站 额度', '2天前', None),
 ]), now=NB_NOW)
 check(len(rows2) == 2, '两条都在', len(rows2))
-check(rows2[0]['created_at'] is None, '异常行留空而不是取邻行的', rows2[0]['created_at'])
+check(rows2[0]['created_at'] is None, '既无 datetime 也无相对时间的行留空',
+      rows2[0]['created_at'])
 check(rows2[1]['created_at'] == '2026-10-05T16:00:00+00:00',
-      '邻行保留自己的时间', rows2[1]['created_at'])
+      '缺 datetime 时按相对时间估算（2天前 -> 当天 00:00 CST）', rows2[1]['created_at'])
+check(not any(r['published_verified'] for r in rows2),
+      '估算时间不冒充 verified 发布时间', [r.get('published_verified') for r in rows2])
 
 print('\n== 相对时间归整（这个值进 store 的 created_at，必须稳定）==')
 for rel, want in [('刚刚', '2026-10-08T12:00:00+00:00'),
@@ -865,18 +879,20 @@ check(mod.nextbuf_created_at('31分钟前', now=t0) == mod.nextbuf_created_at('5
       '源站自己的相对时间在同一条帖上推进时，归整后落在同一个小时桶',
       (mod.nextbuf_created_at('31分钟前', now=t0), mod.nextbuf_created_at('59分钟前', now=t1)))
 
-print('\n== 隐藏主题（style=display:none）不进列表 ==')
-hidden = ('<a href="/t/9" class="topic-title-link" data-tid="9" '
-          'style="display:none"><span class="topic-badge">置顶</span> 隐藏帖</a><span>1天前</span>')
+print('\n== 隐藏主题（display:none）不进列表 ==')
+hidden = ('<article class="topic-row" data-topic-id="9" style="display:none">'
+          '<h2 class="topic-title-line"><a class="topic-title" href="/t/9">隐藏帖</a></h2>'
+          '<div class="topic-sub"><time datetime="2026-10-07T00:00:00Z">1 天前</time></div>'
+          '</article>')
 check(mod.parse_nextbuf_listing(hidden) == [], '隐藏主题被跳过',
       mod.parse_nextbuf_listing(hidden))
 
 print('\n== fetch_nextbuf：翻页、已入库跳过、失败要留痕 ==')
 NB_PAGES = {
-    f'{mod.BASE_NEXTBUF}/': nb_page([('301', '', '免费qwen3.8 max', '10分钟前'),
-                                     ('302', '', '抽奖机会 GPT Pro 天卡', '2小时前')]),
-    f'{mod.BASE_NEXTBUF}/page-2': nb_page([('303', '', '新公益站注册送 200', '3天前')]),
-    f'{mod.BASE_NEXTBUF}/page-3': '',
+    f'{mod.BASE_NEXTBUF}/': nb_page([('301', '', '免费qwen3.8 max', '10分钟前', '2026-10-08T11:50:00Z'),
+                                     ('302', '', '抽奖机会 GPT Pro 天卡', '2小时前', '2026-10-08T10:00:00Z')]),
+    f'{mod.BASE_NEXTBUF}/page/2': nb_page([('303', '', '新公益站注册送 200', '3天前', '2026-10-05T00:00:00Z')]),
+    f'{mod.BASE_NEXTBUF}/page/3': '',
 }
 real_fetch = mod.fetch
 
@@ -893,7 +909,7 @@ try:
     check([t['id'] for t in got] == ['301', '302', '303'], '三页合并、末页空即停', [t['id'] for t in got])
     check({t['source'] for t in got} == {'nextbuf_首页'}, '源标识统一',
           {t['source'] for t in got})
-    check(all(t['created_at'] for t in got), '三行都带上了估算时间',
+    check(all(t['created_at'] for t in got), '三行都带上了发帖时间',
           [t['created_at'] for t in got])
     got2 = mod.fetch_nextbuf({'301', '302'})
     check([t['id'] for t in got2] == ['303'], '已入库的 id 不再返回（避免相对时间漂移）',

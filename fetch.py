@@ -8,7 +8,7 @@ Sources:
   - nodeloc.com: /latest.json, /c/welfare/12.json
   - vibex.iflow.cn: /c/4.json (心流AI社区 补给站)
   - linux.do: /c/welfare/36 (via Scrapling StealthyFetcher, Cloudflare protected)
-  - nextbuf.com: /, /page-N (NB 社区；列表只有相对时间，见 fetch_nextbuf)
+  - nextbuf.com: /, /page/N (NB 社区；2026-12-11 升 Go 版后列表带绝对时间，见 fetch_nextbuf)
   - sb.sb: /go/ai, /go/discounts, /go/share (烧饼论坛；发布时间只在主题页，见 fetch_sb)
 """
 import argparse
@@ -1390,36 +1390,77 @@ def fetch_vibex_welfare() -> list:
 # ---------------------------------------------------------------------------
 # NextBuf（NB 社区，www.nextbuf.com）
 #
-# 站点形态：V2EX-Modern 主题的 PHP 论坛，服务端渲染；没有可用的 JSON API
-# （/api/* 回 500，/latest.json 之类软回落到首页 HTML）；robots.txt 只挡
-# /admin、/install、/runcache，允许抓列表；首页列表混排全部板块，翻页是
-# /page-N，所以只爬首页分页即可覆盖全站（约 200 条主题 / 9 页）。
+# 站点形态：2026-12-11 从 PHP（V2EX-Modern）升级为 Go 版；服务端渲染，没有
+# 可用的 JSON API；robots.txt 只挡 /admin、/install、/runcache，允许抓列表；
+# 首页列表混排全部板块，翻页是 **/page/N**（旧站是 /page-N，已 404）。
 #
-# 关键差异：**列表里没有绝对时间**。列表与主题页给的都是相对时间（"17天前"、
-# "31分钟前"、主题页的"发布于 1月前"），主题页也没有 article:published_time。
-# 因此 created_at 只能是估算值，published_verified 一律保持 False。
+# 2026-12-11 升级后的列表条目（每页 10 条）：
+#   <article class="topic-row" data-topic-id="616">
+#     <time class="card-time" datetime="…">4 分钟前</time>   ← 最后回复，不是发帖时间
+#     <h2 class="topic-title-line"><a class="topic-title" href="/t/616">标题</a></h2>
+#     <div class="topic-sub"> … <time datetime="2026-12-07T13:09:06Z">
+#       <span class="sr-only">发帖时间 </span>4 天前</time></div>
+#   </article>
+# 发帖时间这次带了绝对 datetime（东八区展示、UTC 存储），所以 created_at 直接
+# 取它并标 published_verified；旧站那种「只有相对时间、必须估算归整」的路径
+# 只在个别缺 datetime 的行上作为兜底保留（nextbuf_created_at）。
 # ---------------------------------------------------------------------------
 NEXTBUF_PAGES = 3
 
-# 列表条目：<a href="/t/160" class="topic-title-link " data-tid="160" style="">
-#             <span class="topic-badge redpacket" title="回帖红包主题">红包</span> 0.1 倍率opus5</a>
+# 列表条目：<article class="topic-row" data-topic-id="616"> … </article>
 _NEXTBUF_ITEM_RE = re.compile(
-    r'<a[^>]*href="/t/(\d+)"[^>]*class="[^"]*topic-title-link[^"]*"[^>]*>(.*?)</a>', re.S
+    r'<article[^>]*data-topic-id="(\d+)"[^>]*>(.*?)</article>', re.S
 )
+_NEXTBUF_TITLE_RE = re.compile(
+    r'<a[^>]*class="[^"]*topic-title(?![-a-z])[^"]*"[^>]*>(.*?)</a>', re.S
+)
+_NEXTBUF_SUB_RE = re.compile(r'<div[^>]*class="[^"]*topic-sub[^"]*"[^>]*>(.*?)</div>', re.S)
+_NEXTBUF_TIME_RE = re.compile(r'<time[^>]*datetime="([^"]+)"', re.S)
 _NEXTBUF_BADGE_RE = re.compile(r'<span[^>]*class="[^"]*topic-badge[^"]*"[^>]*>.*?</span>', re.S)
-_NEXTBUF_OPEN_TAG_RE = re.compile(r"<a[^>]*>", re.S)
+_NEXTBUF_SPAN_TAG_RE = re.compile(r"<span\b|</span>", re.I)
 _NEXTBUF_REL_RE = re.compile(r"(\d+)\s*个?\s*(分钟|小时|天|周|月|年)\s*前|刚刚")
 _NEXTBUF_CST = timezone(timedelta(hours=8))
+
+
+def _strip_nested_span(html: str, class_marker: str) -> str:
+    """删掉 class 含 marker 的整个 <span>（含其内部嵌套 span）。
+
+    新版「红包 · 剩 N 份」是三层嵌套 span，用非贪婪正则只能吃掉最内层，
+    剩下的「· 剩 31 份」会混进标题 —— 闸门按标题判，必须整块剥掉。
+    """
+    open_re = re.compile(r'<span[^>]*class="[^"]*%s[^"]*"[^>]*>' % re.escape(class_marker), re.I)
+    out: list[str] = []
+    i = 0
+    while True:
+        m = open_re.search(html, i)
+        if not m:
+            out.append(html[i:])
+            break
+        out.append(html[i:m.start()])
+        depth = 1
+        k = m.end()
+        while depth:
+            t = _NEXTBUF_SPAN_TAG_RE.search(html, k)
+            if not t:
+                k = len(html)
+                break
+            depth += -1 if t.group(0).lower().startswith("</") else 1
+            k = t.end()
+        i = k
+    return "".join(out)
 
 
 def nextbuf_title(anchor_inner: str) -> str:
     """锚点内文本剥掉徽章 span，得到真正的标题。
 
-    列表把「红包」（回帖红包主题）和「置顶」做成 <span class="topic-badge ...">
-    贴在标题前面。整段照抄会让「红包」混进标题 —— 闸门是按标题判的，多一个
-    「红包」就可能把一条闲聊帖按平台内货币放进来（同「积分不是领域词」的道理）。
+    旧站把「红包」（回帖红包主题）和「置顶」做成 <span class="topic-badge ...">；
+    2026-12-11 升 Go 版后改成嵌套的 <span class="topic-enhancement-card">，
+    里面还有「红包 · 剩 N 份」几层文本。整段照抄会让这些字混进标题 —— 闸门是按
+    标题判的，多一个「红包」就可能把一条闲聊帖按平台内货币放进来（同「积分不是
+    领域词」的道理），所以两种形状都要整块剥掉。
     """
-    stripped = _NEXTBUF_BADGE_RE.sub(" ", anchor_inner)
+    stripped = _strip_nested_span(anchor_inner, "topic-enhancement-card")
+    stripped = _NEXTBUF_BADGE_RE.sub(" ", stripped)
     return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", stripped)).strip()
 
 
@@ -1461,37 +1502,45 @@ def nextbuf_created_at(rel: str | None, now: datetime | None = None) -> str | No
 def parse_nextbuf_listing(html: str, now: datetime | None = None) -> list:
     """One row per topic on a NextBuf listing page. 纯函数：不联网。
 
-    时间取该条目自己的**发帖**相对时间（"1月前"），不是它后面那段「最后回复来自
-    X」—— 后者是回复时间，当成发布时间会让老帖每被顶一次就变成新帖。所以相对
-    时间的搜索范围在 meta-last-reply 处截断（同 linux.sb 那条「每行只认自己的
-    时间戳」的教训：绝不让一行吃掉邻行的时间）。
+    2026-12-11 站点升 Go 版后，每行是 <article data-topic-id>，发帖时间在
+    .topic-sub 的 <time datetime>（绝对时间）；卡片顶部的 .card-time 是
+    **最后回复**时间，不能拿来当发帖时间（老帖被顶一次就变成新帖）。
+    只有个别缺 datetime 的行才回落到相对时间估算（nextbuf_created_at）。
 
-    隐藏主题（style 里带 display:none）跳过：站点仍把它们渲染进 HTML。
+    隐藏主题（display:none）跳过：站点仍把它们渲染进 HTML。
     """
-    matches = list(_NEXTBUF_ITEM_RE.finditer(html))
     topics = []
     seen = set()
-    for i, m in enumerate(matches):
-        topic_id, anchor_inner = m.group(1), m.group(2)
+    for m in _NEXTBUF_ITEM_RE.finditer(html):
+        topic_id, block = m.group(1), m.group(2)
         if topic_id in seen:
             continue
-        open_tag = _NEXTBUF_OPEN_TAG_RE.match(m.group(0))
-        if open_tag and "display:none" in open_tag.group(0).replace(" ", ""):
+        if "display:none" in m.group(0)[: m.group(0).find(">")].replace(" ", ""):
             continue
-        title = nextbuf_title(anchor_inner)
+        title_m = _NEXTBUF_TITLE_RE.search(block)
+        if not title_m:
+            continue
+        title = nextbuf_title(title_m.group(1))
         if not title:
             continue
         seen.add(topic_id)
-        row_end = matches[i + 1].start() if i + 1 < len(matches) else len(html)
-        tail = html[m.end():row_end]
-        cut = tail.find("meta-last-reply")
-        rel = _NEXTBUF_REL_RE.search(tail if cut < 0 else tail[:cut])
+        created_at = None
+        verified = False
+        sub = _NEXTBUF_SUB_RE.search(block)
+        if sub:
+            time_m = _NEXTBUF_TIME_RE.search(sub.group(1))
+            if time_m:
+                created_at = time_m.group(1).replace("Z", "+00:00")
+                verified = True
+        if created_at is None:
+            rel = _NEXTBUF_REL_RE.search(sub.group(1) if sub else block)
+            created_at = nextbuf_created_at(rel.group(0) if rel else None, now=now)
         topics.append({
             "id": topic_id,
             "title": title,
             "url": f"{BASE_NEXTBUF}/t/{topic_id}",
-            "created_at": nextbuf_created_at(rel.group(0) if rel else None, now=now),
-            "published_verified": False,
+            "created_at": created_at,
+            "published_verified": verified,
         })
     return topics
 
@@ -1509,7 +1558,7 @@ def fetch_nextbuf(known_ids: set | None = None) -> list:
     known_ids = known_ids or set()
     all_topics = []
     for page_num in range(1, NEXTBUF_PAGES + 1):
-        url = f"{BASE_NEXTBUF}/" if page_num == 1 else f"{BASE_NEXTBUF}/page-{page_num}"
+        url = f"{BASE_NEXTBUF}/" if page_num == 1 else f"{BASE_NEXTBUF}/page/{page_num}"
         try:
             rows = parse_nextbuf_listing(fetch(url))
         except Exception as e:

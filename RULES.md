@@ -647,18 +647,28 @@ Hermes cron 跑在 WSL systemd 下、无登录会话，所以能驱动同一套 
   `span[title="YYYY-MM-DD HH:MM"]`，东八区），正文在 `.op-body` 的第一个 `.prose`。
   `fetch_nodeloc` 走 `/latest?page=N`、`fetch_nodeloc_welfare` 走 `/n/lottery?page=N`
   （各 3 页），`content.body_nodeloc` 取 HTML 正文。**旧 JSON 路径不要恢复——已不存在**。
-- **没有绝对时间的源，时间只能当估算，且必须归整**：nextbuf 的列表和主题页都只有相对时间
-  （"17天前"、"31分钟前"），没有 `article:published_time`。它的 `created_at` 由抓取时刻倒推，
-  并按粒度归整到本小时 / 当天 00:00 / 当月 1 号（CST）。归整不是美观问题：`created_at` 在
-  `_ROW_FIELDS` 里参与变更比较，不归整的话同一条没变的帖每轮算出不同值，「没有新闻的一轮」
-  也会产生 commit 与一次 Pages 部署；归整后同一时间桶里重复抓到的值完全一致。
-  这类行一律不设 `published_verified`（时间只是估算，不是源站给出的发布时间）。
+- **NextBuf 2026-12-11 升 Go 版（2.0）后的抓取口径**：列表行是
+  `<article class="topic-row" data-topic-id="N">`（每页 10 条），标题在
+  `h2.topic-title-line > a.topic-title`，**发帖时间**在 `.topic-sub` 的
+  `<time datetime>`（绝对时间，直接进 `created_at` 并标 `published_verified`）；
+  卡片顶部的 `.card-time` 是**最后回复**时间，绝不能当发帖时间。翻页是
+  `/page/N`（旧站的 `/page-N` 已 404）。缺 `datetime` 的个别行才回落到下面的
+  相对时间估算。
+- **没有绝对时间的行，时间只能当估算，且必须归整**：旧站（及新版个别缺
+  `datetime` 的行）只有相对时间（"17天前"、"31分钟前"）。这类 `created_at` 由抓取
+  时刻倒推，并按粒度归整到本小时 / 当天 00:00 / 当月 1 号（CST）。归整不是美观问题：
+  `created_at` 在 `_ROW_FIELDS` 里参与变更比较，不归整的话同一条没变的帖每轮算出
+  不同值，「没有新闻的一轮」也会产生 commit 与一次 Pages 部署；归整后同一时间桶里
+  重复抓到的值完全一致。这类行一律不设 `published_verified`（时间只是估算，不是
+  源站给出的发布时间）。
 - **相对时间源的第二个防线是「已入库的 id 不再返回」**：即使归整，源站的相对时间也会随时间漂
   （"1月前"这周算 9 月 1 号、下周可能算 9 月 8 号）。把 store 里已有的 id 直接跳过，
   就不会有漂移过的值被写回旧行 —— 这比在合并层做「新值与旧值相差不超过 N 天就沿用旧值」简单，也更稳。
-- **徽章是站点标记，不是标题**：nextbuf 把「红包」（回帖红包主题）和「置顶」做成
-  `<span class="topic-badge ...">` 贴在标题前面。整段照抄会让「红包」混进标题，闸门就可能按
-  平台内货币放行闲聊帖（同「积分不是领域词」）。`nextbuf_title()` 剥掉徽章，`test_parsers.py` 钉住。
+- **徽章是站点标记，不是标题**：nextbuf 把「红包」（回帖红包主题）做成徽章贴在标题前。
+  旧站是 `<span class="topic-badge ...">`，新版是嵌套的
+  `<span class="topic-enhancement-card">`（内部还有「红包 · 剩 N 份」多层文本）。
+  整段照抄会让「红包」混进标题，闸门就可能按平台内货币放行闲聊帖（同「积分不是领域词」）。
+  `nextbuf_title()` 用 `_strip_nested_span()` 整块剥掉，`test_parsers.py` 钉住。
 - **不要给 `StealthyFetcher.fetch` 加 `proxy=`**：会让 Cloudflare 判 403（返回 8KB 挑战页而非 91KB 数据）。
   同理 WSL/Linux 下跑 linux.do 会失败——`fetch()` 走代理，但 `StealthyFetcher.fetch` 不接 `proxy=`，Chromium 是直连的，本机直连 linux.do 超时。
   验证完整流程请用 `LINUXDO_ENABLED=0`。
