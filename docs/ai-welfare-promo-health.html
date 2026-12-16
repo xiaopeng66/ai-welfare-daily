@@ -490,7 +490,7 @@ html[data-theme=dark] .rchip.free b{color:#7fe0bb}
 /* 最近一次检测时间戳（由 bake_preview.py 每次烘焙写入，取自 health.json 的 generated_at）。
    整点脚本每 30 分钟跑一轮，页面是静态快照 —— 这里必须用**采集时间**，
    不能用浏览器当前时间（那会显示"用户打开页面的时刻"，与数据实际新鲜度无关）。 */
-const CHECKED_AT = "12-16 18:38";
+const CHECKED_AT = "12-16 19:39";
 const PROMO = [
   {
     "name": "KiosAPI",
@@ -692,8 +692,8 @@ const PROMO = [
     "pick_total": 2,
     "health": {
       "current": {
-        "checked_at": "2026-12-16T18:37:15+08:00",
-        "reach_checked_at": "2026-12-16T18:37:15+08:00",
+        "checked_at": "2026-12-16T19:37:14+08:00",
+        "reach_checked_at": "2026-12-16T19:37:14+08:00",
         "reachable": true
       },
       "score": 95.0,
@@ -998,7 +998,7 @@ const PROMO = [
           "ok": true,
           "sparse": false,
           "buckets": null,
-          "checks": 19,
+          "checks": 20,
           "failures": 0,
           "missing_hours": 0
         }
@@ -1022,10 +1022,18 @@ const PROMO = [
         },
         {
           "name": "Gemini",
-          "count": 8
+          "count": 9
+        },
+        {
+          "name": "Grok",
+          "count": 6
         },
         {
           "name": "Kimi",
+          "count": 5
+        },
+        {
+          "name": "MiniMax",
           "count": 5
         },
         {
@@ -1033,39 +1041,27 @@ const PROMO = [
           "count": 4
         },
         {
-          "name": "Grok",
-          "count": 4
-        },
-        {
-          "name": "MiniMax",
-          "count": 4
-        },
-        {
           "name": "Qwen",
           "count": 4
-        },
-        {
-          "name": "Mistral",
-          "count": 1
         },
         {
           "name": "Step",
           "count": 1
         }
       ],
-      "note": "得分 95.0（优）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 35.0/35（3 个监控模型成功率中位数 99.94%）+ 延迟 10/15（793ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
+      "note": "得分 95.0（优）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 35.0/35（3 个监控模型成功率中位数 99.94%）+ 延迟 10/15（926ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
     },
     "net": {
       "direct": {
         "ok": true,
         "code": 200,
-        "ms": 2426,
+        "ms": 2091,
         "note": ""
       },
       "proxy": {
         "ok": true,
         "code": 200,
-        "ms": 926,
+        "ms": 1392,
         "note": ""
       }
     },
@@ -1074,9 +1070,9 @@ const PROMO = [
         "n": "deepseek-v4.1-flash-free",
         "in_site": "deepseek-v4.1-flash-free",
         "r": 99.9,
-        "l": 15615,
-        "t": 11033,
-        "tps": 90.08662059228622,
+        "l": 15459,
+        "t": 10585,
+        "tps": 88.32184981476806,
         "anomaly": 0,
         "bars": [
           {
@@ -1371,10 +1367,10 @@ const PROMO = [
           },
           {
             "d": "2026-12-16",
-            "rate": 100.0,
+            "rate": 99.9,
             "ok": true,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -1386,12 +1382,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 99.8,
-            "ok": false,
-            "anomaly": false
-          },
           {
             "d": "12-15 20:00",
             "rate": 99.7,
@@ -1526,6 +1516,12 @@ const PROMO = [
           },
           {
             "d": "12-16 18:00",
+            "rate": 99.6,
+            "ok": false,
+            "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
             "rate": 100.0,
             "ok": true,
             "anomaly": false
@@ -1536,18 +1532,12 @@ const PROMO = [
           "ratio": 0,
           "eff": 0.0,
           "r": 99.94,
-          "l": 15615,
-          "t": 11033,
-          "tps": 90.08662059228622,
+          "l": 15459,
+          "t": 10585,
+          "tps": 88.32184981476806,
           "days": null,
           "anomaly": 0,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 99.8,
-              "ok": false,
-              "anomaly": false
-            },
             {
               "d": "12-15 20:00",
               "rate": 99.7,
@@ -1682,6 +1672,12 @@ const PROMO = [
             },
             {
               "d": "12-16 18:00",
+              "rate": 99.6,
+              "ok": false,
+              "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
               "rate": 100.0,
               "ok": true,
               "anomaly": false
@@ -1696,18 +1692,12 @@ const PROMO = [
             "ratio": 0,
             "eff": 0.0,
             "r": 99.94,
-            "l": 15615,
-            "t": 11033,
-            "tps": 90.08662059228622,
-            "days": 10,
+            "l": 15457,
+            "t": 10584,
+            "tps": 88.32156020932493,
+            "days": 24,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 99.8,
-                "ok": false,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 99.7,
@@ -1842,6 +1832,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 99.6,
+                "ok": false,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -1849,301 +1845,241 @@ const PROMO = [
             ],
             "bars": [
               {
-                "d": "2026-11-17",
-                "rate": null,
-                "ok": null,
+                "d": "12-15 20:00",
+                "rate": 99.7,
+                "ok": false,
                 "sparse": null,
-                "buckets": 0,
+                "buckets": null,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
               },
               {
-                "d": "2026-11-18",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-19",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-20",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-21",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-22",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-23",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-24",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-25",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-26",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-27",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-28",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-29",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-30",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-01",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-02",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-03",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-04",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-05",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-06",
-                "rate": null,
-                "ok": null,
-                "sparse": null,
-                "buckets": 0,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-07",
+                "d": "12-15 21:00",
                 "rate": 100.0,
                 "ok": true,
-                "sparse": false,
-                "buckets": 4,
+                "sparse": null,
+                "buckets": null,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
               },
               {
-                "d": "2026-12-08",
-                "rate": 99.9,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-09",
+                "d": "12-15 22:00",
                 "rate": 100.0,
                 "ok": true,
-                "sparse": false,
-                "buckets": 24,
+                "sparse": null,
+                "buckets": null,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
               },
               {
-                "d": "2026-12-10",
-                "rate": 97.9,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-11",
-                "rate": 99.8,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-12",
-                "rate": 93.7,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-13",
-                "rate": 85.0,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-14",
-                "rate": 97.9,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-15",
-                "rate": 99.9,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-16",
+                "d": "12-15 23:00",
                 "rate": 100.0,
                 "ok": true,
-                "sparse": false,
-                "buckets": 19,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 00:00",
+                "rate": 99.7,
+                "ok": false,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 01:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 02:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 03:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 04:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 05:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 06:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 07:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 08:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 09:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 10:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 11:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 12:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 13:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 14:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 15:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 16:00",
+                "rate": 99.3,
+                "ok": false,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 17:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 18:00",
+                "rate": 99.6,
+                "ok": false,
+                "sparse": null,
+                "buckets": null,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": null,
+                "buckets": null,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -2155,10 +2091,10 @@ const PROMO = [
       {
         "n": "deepseek-v4.1-flash-1214-free",
         "in_site": "deepseek-v4.1-flash-1214-free",
-        "r": 99.7,
-        "l": 14587,
-        "t": 6984,
-        "tps": 79.29661225767353,
+        "r": 99.6,
+        "l": 14852,
+        "t": 6651,
+        "tps": 81.6989177683469,
         "anomaly": 1,
         "bars": [
           {
@@ -2456,13 +2392,13 @@ const PROMO = [
             "rate": 99.6,
             "ok": false,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
           }
         ],
-        "buckets_24h": 19,
+        "buckets_24h": 20,
         "low_sample": null,
         "free_group": "Free",
         "delisted": false,
@@ -2581,16 +2517,22 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 98.6,
+            "ok": false,
+            "anomaly": false
           }
         ],
         "pick": {
           "g": "Free",
           "ratio": 0,
           "eff": 0.0,
-          "r": 99.68,
-          "l": 14587,
-          "t": 6984,
-          "tps": 79.29661225767353,
+          "r": 99.56,
+          "l": 14852,
+          "t": 6651,
+          "tps": 81.6989177683469,
           "days": null,
           "anomaly": 1,
           "bars_24h": [
@@ -2707,6 +2649,12 @@ const PROMO = [
               "rate": 100.0,
               "ok": true,
               "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 98.6,
+              "ok": false,
+              "anomaly": false
             }
           ],
           "bars": []
@@ -2717,10 +2665,10 @@ const PROMO = [
             "g": "Free",
             "ratio": 0,
             "eff": 0.0,
-            "r": 99.68,
-            "l": 14587,
-            "t": 6984,
-            "tps": 79.29661225767353,
+            "r": 99.56,
+            "l": 14855,
+            "t": 6650,
+            "tps": 81.56559886627436,
             "days": 1,
             "anomaly": 1,
             "bars_24h": [
@@ -2836,6 +2784,12 @@ const PROMO = [
                 "d": "12-16 18:00",
                 "rate": 100.0,
                 "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 98.6,
+                "ok": false,
                 "anomaly": false
               }
             ],
@@ -3135,7 +3089,7 @@ const PROMO = [
                 "rate": 99.6,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -3148,9 +3102,9 @@ const PROMO = [
         "n": "deepseek-v4.1-flash",
         "in_site": "deepseek-v4.1-flash",
         "r": 100,
-        "l": 7869,
-        "t": 5259,
-        "tps": 254.73486306127472,
+        "l": 7960,
+        "t": 5218,
+        "tps": 260.1434108034907,
         "anomaly": 0,
         "bars": [
           {
@@ -3448,7 +3402,7 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -3460,12 +3414,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 100.0,
-            "ok": true,
-            "anomaly": false
-          },
           {
             "d": "12-15 20:00",
             "rate": 100.0,
@@ -3603,6 +3551,12 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 100.0,
+            "ok": true,
+            "anomaly": false
           }
         ],
         "pick": {
@@ -3610,18 +3564,12 @@ const PROMO = [
           "ratio": 0.15,
           "eff": 0.15,
           "r": 100,
-          "l": 7869,
-          "t": 5259,
-          "tps": 254.73486306127472,
+          "l": 7960,
+          "t": 5218,
+          "tps": 260.1434108034907,
           "days": null,
           "anomaly": 0,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 100.0,
-              "ok": true,
-              "anomaly": false
-            },
             {
               "d": "12-15 20:00",
               "rate": 100.0,
@@ -3759,6 +3707,12 @@ const PROMO = [
               "rate": 100.0,
               "ok": true,
               "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 100.0,
+              "ok": true,
+              "anomaly": false
             }
           ],
           "bars": []
@@ -3770,18 +3724,12 @@ const PROMO = [
             "ratio": 0.15,
             "eff": 0.15,
             "r": 100,
-            "l": 7869,
-            "t": 5259,
-            "tps": 254.73486306127472,
+            "l": 7958,
+            "t": 5217,
+            "tps": 260.1385824822951,
             "days": 30,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -3916,6 +3864,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -4217,7 +4171,466 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              }
+            ]
+          },
+          {
+            "g": "DeepSeek",
+            "ratio": 0.6,
+            "eff": 0.6,
+            "r": 100,
+            "l": 8053,
+            "t": 6314,
+            "tps": 151.35256131240462,
+            "days": 30,
+            "anomaly": 0,
+            "bars_24h": [
+              {
+                "d": "12-15 20:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-15 21:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-15 22:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-15 23:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 00:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 01:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 02:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 03:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 04:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 05:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 06:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 07:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 08:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 09:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 10:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 11:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 12:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 13:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 14:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 15:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 16:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 17:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              }
+            ],
+            "bars": [
+              {
+                "d": "2026-11-17",
+                "rate": 90.2,
+                "ok": false,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-18",
+                "rate": 99.8,
+                "ok": false,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-19",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-20",
+                "rate": 99.9,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-21",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-22",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-23",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-24",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-25",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-26",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-27",
+                "rate": 99.8,
+                "ok": false,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-28",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-29",
+                "rate": 83.3,
+                "ok": false,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-11-30",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-01",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-02",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-03",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-04",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-05",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-06",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-07",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-08",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-09",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-10",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-11",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-12",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-13",
+                "rate": 99.8,
+                "ok": false,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-14",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-15",
+                "rate": 99.9,
+                "ok": true,
+                "sparse": false,
+                "buckets": 24,
+                "checks": null,
+                "failures": null,
+                "missing_hours": null
+              },
+              {
+                "d": "2026-12-16",
+                "rate": 100.0,
+                "ok": true,
+                "sparse": false,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -4539,481 +4952,16 @@ const PROMO = [
             ]
           },
           {
-            "g": "DeepSeek",
-            "ratio": 0.6,
-            "eff": 0.6,
-            "r": 99.7,
-            "l": 8666,
-            "t": 5644,
-            "tps": 149.05072297416285,
-            "days": 30,
-            "anomaly": 0,
-            "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 98.2,
-                "ok": false,
-                "anomaly": false
-              },
-              {
-                "d": "12-15 20:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-15 21:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-15 22:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-15 23:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 00:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 01:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 02:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 03:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 04:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 05:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 06:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 07:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 08:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 09:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 10:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 11:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 12:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 13:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 14:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 15:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 16:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 17:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
-              {
-                "d": "12-16 18:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              }
-            ],
-            "bars": [
-              {
-                "d": "2026-11-17",
-                "rate": 90.2,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-18",
-                "rate": 99.8,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-19",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-20",
-                "rate": 99.9,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-21",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-22",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-23",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-24",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-25",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-26",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-27",
-                "rate": 99.8,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-28",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-29",
-                "rate": 83.3,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-11-30",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-01",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-02",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-03",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-04",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-05",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-06",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-07",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-08",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-09",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-10",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-11",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-12",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-13",
-                "rate": 99.8,
-                "ok": false,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-14",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-15",
-                "rate": 99.9,
-                "ok": true,
-                "sparse": false,
-                "buckets": 24,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              },
-              {
-                "d": "2026-12-16",
-                "rate": 100.0,
-                "ok": true,
-                "sparse": false,
-                "buckets": 19,
-                "checks": null,
-                "failures": null,
-                "missing_hours": null
-              }
-            ]
-          },
-          {
             "g": "CN-Key",
             "ratio": 0.5,
             "eff": 0.5,
-            "r": 99.29,
-            "l": 1896,
+            "r": 99.3,
+            "l": 1805,
             "t": 0,
-            "tps": 1.5891723377561497,
+            "tps": 1.6709730937610388,
             "days": 21,
             "anomaly": 1,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 85.7,
@@ -5148,6 +5096,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -5449,7 +5403,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -6089,11 +6043,11 @@ const PROMO = [
     "pick_total": 0,
     "health": {
       "current": {
-        "checked_at": "2026-12-16T18:37:15+08:00",
-        "reach_checked_at": "2026-12-16T18:37:15+08:00",
+        "checked_at": "2026-12-16T19:37:32+08:00",
+        "reach_checked_at": "2026-12-16T19:37:32+08:00",
         "reachable": true
       },
-      "score": 85.6,
+      "score": 84.3,
       "level": "良",
       "rate_window": 99.4,
       "streak_days": 25,
@@ -6395,7 +6349,7 @@ const PROMO = [
           "ok": true,
           "sparse": false,
           "buckets": null,
-          "checks": 19,
+          "checks": 20,
           "failures": 0,
           "missing_hours": 0
         }
@@ -6403,7 +6357,7 @@ const PROMO = [
       "families": [
         {
           "name": "Gemini",
-          "count": 31
+          "count": 30
         },
         {
           "name": "DeepSeek",
@@ -6442,19 +6396,19 @@ const PROMO = [
           "count": 1
         }
       ],
-      "note": "得分 85.6（良）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 25.6/35（3 个监控模型成功率中位数 73.28%）+ 延迟 10/15（1126ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
+      "note": "得分 84.3（良）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 24.3/35（3 个监控模型成功率中位数 69.31%）+ 延迟 10/15（1235ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
     },
     "net": {
       "direct": {
         "ok": true,
         "code": 200,
-        "ms": 1048,
+        "ms": 3173,
         "note": ""
       },
       "proxy": {
         "ok": true,
         "code": 200,
-        "ms": 2158,
+        "ms": 17410,
         "note": ""
       }
     },
@@ -6462,10 +6416,10 @@ const PROMO = [
       {
         "n": "deepseek-v4.1-flash-1017",
         "in_site": "deepseek-v4.1-flash-1017",
-        "r": 73.3,
-        "l": 21573,
-        "t": 14645,
-        "tps": 81.1518469314239,
+        "r": 69.3,
+        "l": 23222,
+        "t": 15494,
+        "tps": 93.66104375329468,
         "anomaly": 9,
         "bars": [
           {
@@ -6769,18 +6723,12 @@ const PROMO = [
             "missing_hours": null
           }
         ],
-        "buckets_24h": 14,
+        "buckets_24h": 13,
         "low_sample": null,
         "free_group": "Special-Price",
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 100.0,
-            "ok": true,
-            "anomaly": false
-          },
           {
             "d": "12-15 20:00",
             "rate": 60.9,
@@ -6864,19 +6812,13 @@ const PROMO = [
           "g": "Special-Price",
           "ratio": 0.025,
           "eff": 0.025,
-          "r": 73.28,
-          "l": 21573,
-          "t": 14645,
-          "tps": 81.1518469314239,
+          "r": 69.31,
+          "l": 23222,
+          "t": 15494,
+          "tps": 93.66104375329468,
           "days": null,
           "anomaly": 9,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 100.0,
-              "ok": true,
-              "anomaly": false
-            },
             {
               "d": "12-15 20:00",
               "rate": 60.9,
@@ -6965,18 +6907,12 @@ const PROMO = [
             "ratio": 0.08,
             "eff": 0.08,
             "r": 99.92,
-            "l": 11983,
-            "t": 5206,
-            "tps": 85.58956476428679,
+            "l": 12221,
+            "t": 5323,
+            "tps": 85.31312616012109,
             "days": 30,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -7400,9 +7336,9 @@ const PROMO = [
             "ratio": 0.15,
             "eff": 0.15,
             "r": 99.02,
-            "l": 10398,
-            "t": 4120,
-            "tps": 174.36206654362044,
+            "l": 10392,
+            "t": 4119,
+            "tps": 174.383321673507,
             "days": 29,
             "anomaly": 0,
             "bars_24h": [],
@@ -7713,19 +7649,13 @@ const PROMO = [
             "g": "Special-Price",
             "ratio": 0.025,
             "eff": 0.025,
-            "r": 73.28,
-            "l": 21573,
-            "t": 14645,
-            "tps": 81.1518469314239,
+            "r": 69.31,
+            "l": 23222,
+            "t": 15494,
+            "tps": 93.66104375329468,
             "days": 16,
             "anomaly": 9,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 60.9,
@@ -8427,10 +8357,10 @@ const PROMO = [
       {
         "n": "deepseek-v4.1-flash",
         "in_site": "deepseek-v4.1-flash",
-        "r": 59.2,
-        "l": 9373,
-        "t": 6103,
-        "tps": 150.58655471984142,
+        "r": 59.0,
+        "l": 9106,
+        "t": 5916,
+        "tps": 156.39398906639346,
         "anomaly": 18,
         "bars": [
           {
@@ -8728,7 +8658,7 @@ const PROMO = [
             "rate": 99.8,
             "ok": false,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -8740,12 +8670,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 63.2,
-            "ok": false,
-            "anomaly": true
-          },
           {
             "d": "12-15 20:00",
             "rate": 69.7,
@@ -8844,7 +8768,13 @@ const PROMO = [
           },
           {
             "d": "12-16 18:00",
-            "rate": 33.3,
+            "rate": 54.5,
+            "ok": false,
+            "anomaly": true
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 76.9,
             "ok": false,
             "anomaly": true
           }
@@ -8853,19 +8783,13 @@ const PROMO = [
           "g": "Special-Price",
           "ratio": 0.025,
           "eff": 0.025,
-          "r": 59.24,
-          "l": 9373,
-          "t": 6103,
-          "tps": 150.58655471984142,
+          "r": 59.03,
+          "l": 9106,
+          "t": 5916,
+          "tps": 156.39398906639346,
           "days": null,
           "anomaly": 18,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 63.2,
-              "ok": false,
-              "anomaly": true
-            },
             {
               "d": "12-15 20:00",
               "rate": 69.7,
@@ -8964,7 +8888,13 @@ const PROMO = [
             },
             {
               "d": "12-16 18:00",
-              "rate": 33.3,
+              "rate": 54.5,
+              "ok": false,
+              "anomaly": true
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 76.9,
               "ok": false,
               "anomaly": true
             }
@@ -8977,10 +8907,10 @@ const PROMO = [
             "g": "DS",
             "ratio": 0.05,
             "eff": 0.05,
-            "r": 99.96,
-            "l": 5880,
-            "t": 1671,
-            "tps": 227.23669971612907,
+            "r": 99.97,
+            "l": 6151,
+            "t": 1853,
+            "tps": 219.98414265897765,
             "days": 1,
             "anomaly": 0,
             "bars_24h": [
@@ -9004,6 +8934,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -9305,7 +9241,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 4,
+                "buckets": 5,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -9317,18 +9253,12 @@ const PROMO = [
             "ratio": 0.15,
             "eff": 0.15,
             "r": 99.95,
-            "l": 7330,
-            "t": 1722,
-            "tps": 228.58492431167983,
+            "l": 7348,
+            "t": 1738,
+            "tps": 228.66784773966634,
             "days": 30,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 99.9,
@@ -9463,6 +9393,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -9761,10 +9697,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-16",
-                "rate": 99.9,
+                "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -9775,19 +9711,13 @@ const PROMO = [
             "g": "DeepSeek",
             "ratio": 0.08,
             "eff": 0.08,
-            "r": 99.84,
-            "l": 11931,
-            "t": 4965,
-            "tps": 105.16650660281775,
+            "r": 99.86,
+            "l": 11267,
+            "t": 4705,
+            "tps": 110.71131093768719,
             "days": 30,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 99.8,
-                "ok": false,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 99.7,
@@ -9922,6 +9852,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -10223,7 +10159,7 @@ const PROMO = [
                 "rate": 99.9,
                 "ok": true,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -10234,19 +10170,13 @@ const PROMO = [
             "g": "Special-Price",
             "ratio": 0.025,
             "eff": 0.025,
-            "r": 59.24,
-            "l": 9373,
-            "t": 6103,
-            "tps": 150.58655471984142,
+            "r": 59.03,
+            "l": 9106,
+            "t": 5916,
+            "tps": 156.39398906639346,
             "days": 16,
             "anomaly": 18,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 63.2,
-                "ok": false,
-                "anomaly": true
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 69.7,
@@ -10345,7 +10275,13 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
-                "rate": 33.3,
+                "rate": 54.5,
+                "ok": false,
+                "anomaly": true
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 76.9,
                 "ok": false,
                 "anomaly": true
               }
@@ -10643,10 +10579,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-16",
-                "rate": 51.1,
+                "rate": 54.4,
                 "ok": false,
                 "sparse": false,
-                "buckets": 13,
+                "buckets": 14,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -10659,9 +10595,9 @@ const PROMO = [
         "n": "deepseek-v4.1-flash-1214",
         "in_site": "deepseek-v4.1-flash-1214",
         "r": 99.9,
-        "l": 6533,
-        "t": 1736,
-        "tps": 253.35353872038087,
+        "l": 6846,
+        "t": 1835,
+        "tps": 236.6396976950242,
         "anomaly": 0,
         "bars": [
           {
@@ -10959,13 +10895,13 @@ const PROMO = [
             "rate": 99.4,
             "ok": false,
             "sparse": false,
-            "buckets": 12,
+            "buckets": 13,
             "checks": null,
             "failures": null,
             "missing_hours": null
           }
         ],
-        "buckets_24h": 4,
+        "buckets_24h": 5,
         "low_sample": null,
         "free_group": "DS",
         "delisted": false,
@@ -10994,16 +10930,22 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 100.0,
+            "ok": true,
+            "anomaly": false
           }
         ],
         "pick": {
           "g": "DS",
           "ratio": 0.05,
           "eff": 0.05,
-          "r": 99.89,
-          "l": 6533,
-          "t": 1736,
-          "tps": 253.35353872038087,
+          "r": 99.92,
+          "l": 6846,
+          "t": 1835,
+          "tps": 236.6396976950242,
           "days": null,
           "anomaly": 0,
           "bars_24h": [
@@ -11030,6 +10972,12 @@ const PROMO = [
               "rate": 100.0,
               "ok": true,
               "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 100.0,
+              "ok": true,
+              "anomaly": false
             }
           ],
           "bars": []
@@ -11041,9 +10989,9 @@ const PROMO = [
             "ratio": 0.08,
             "eff": 0.08,
             "r": 100,
-            "l": 8943,
-            "t": 2787,
-            "tps": 188.19005982343145,
+            "l": 9074,
+            "t": 2752,
+            "tps": 190.72483103121755,
             "days": 2,
             "anomaly": 0,
             "bars_24h": [
@@ -11079,6 +11027,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -11380,7 +11334,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 6,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -11391,10 +11345,10 @@ const PROMO = [
             "g": "DS",
             "ratio": 0.05,
             "eff": 0.05,
-            "r": 99.89,
-            "l": 6531,
-            "t": 1736,
-            "tps": 253.34685448513295,
+            "r": 99.92,
+            "l": 6848,
+            "t": 1835,
+            "tps": 236.6610109796124,
             "days": 1,
             "anomaly": 0,
             "bars_24h": [
@@ -11418,6 +11372,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -11719,7 +11679,7 @@ const PROMO = [
                 "rate": 99.9,
                 "ok": true,
                 "sparse": false,
-                "buckets": 4,
+                "buckets": 5,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -11731,18 +11691,12 @@ const PROMO = [
             "ratio": 0.15,
             "eff": 0.15,
             "r": 98.8,
-            "l": 7995,
-            "t": 2112,
-            "tps": 232.4708806543396,
+            "l": 8009,
+            "t": 2115,
+            "tps": 232.4855954079078,
             "days": 2,
             "anomaly": 1,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -12496,11 +12450,11 @@ const PROMO = [
     "pick_total": 1,
     "health": {
       "current": {
-        "checked_at": "2026-12-16T18:37:14+08:00",
-        "reach_checked_at": "2026-12-16T18:37:14+08:00",
+        "checked_at": "2026-12-16T19:37:22+08:00",
+        "reach_checked_at": "2026-12-16T19:37:22+08:00",
         "reachable": true
       },
-      "score": 87.8,
+      "score": 87.5,
       "level": "良",
       "rate_window": 97.2,
       "streak_days": 15,
@@ -12802,7 +12756,7 @@ const PROMO = [
           "ok": true,
           "sparse": false,
           "buckets": null,
-          "checks": 19,
+          "checks": 20,
           "failures": 0,
           "missing_hours": 0
         }
@@ -12865,19 +12819,19 @@ const PROMO = [
           "count": 1
         }
       ],
-      "note": "得分 87.8（良）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 27.8/35（3 个监控模型成功率中位数 79.34%）+ 延迟 10/15（892ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
+      "note": "得分 87.5（良）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 27.5/35（3 个监控模型成功率中位数 78.47%）+ 延迟 10/15（965ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
     },
     "net": {
       "direct": {
         "ok": true,
         "code": 200,
-        "ms": 1931,
+        "ms": 3814,
         "note": ""
       },
       "proxy": {
         "ok": true,
         "code": 200,
-        "ms": 811,
+        "ms": 6680,
         "note": ""
       }
     },
@@ -12885,11 +12839,11 @@ const PROMO = [
       {
         "n": "z-ai/glm-5.3-flash",
         "in_site": "z-ai/glm-5.3-flash",
-        "r": 90.1,
-        "l": 220000,
-        "t": 182656,
-        "tps": 19.331304370444364,
-        "anomaly": 15,
+        "r": 88.9,
+        "l": 212124,
+        "t": 174788,
+        "tps": 27.603444200259514,
+        "anomaly": 14,
         "bars": [
           {
             "d": "2026-11-17",
@@ -13116,7 +13070,7 @@ const PROMO = [
             "rate": 99.8,
             "ok": false,
             "sparse": false,
-            "buckets": 6,
+            "buckets": 5,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -13183,10 +13137,10 @@ const PROMO = [
           },
           {
             "d": "2026-12-16",
-            "rate": 93.5,
+            "rate": 93.6,
             "ok": false,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -13198,12 +13152,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 87.9,
-            "ok": false,
-            "anomaly": true
-          },
           {
             "d": "12-15 20:00",
             "rate": 51.3,
@@ -13338,7 +13286,13 @@ const PROMO = [
           },
           {
             "d": "12-16 18:00",
-            "rate": 94.8,
+            "rate": 95.1,
+            "ok": false,
+            "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 90.5,
             "ok": false,
             "anomaly": true
           }
@@ -13347,19 +13301,13 @@ const PROMO = [
           "g": "NIM",
           "ratio": 0,
           "eff": 0.0,
-          "r": 90.13,
-          "l": 220000,
-          "t": 182656,
-          "tps": 19.331304370444364,
+          "r": 88.89,
+          "l": 212124,
+          "t": 174788,
+          "tps": 27.603444200259514,
           "days": null,
-          "anomaly": 15,
+          "anomaly": 14,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 87.9,
-              "ok": false,
-              "anomaly": true
-            },
             {
               "d": "12-15 20:00",
               "rate": 51.3,
@@ -13494,7 +13442,13 @@ const PROMO = [
             },
             {
               "d": "12-16 18:00",
-              "rate": 94.8,
+              "rate": 95.1,
+              "ok": false,
+              "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 90.5,
               "ok": false,
               "anomaly": true
             }
@@ -13507,19 +13461,13 @@ const PROMO = [
             "g": "NIM",
             "ratio": 0,
             "eff": 0.0,
-            "r": 90.13,
-            "l": 219983,
-            "t": 182637,
-            "tps": 19.335907031142497,
+            "r": 88.89,
+            "l": 212121,
+            "t": 174797,
+            "tps": 27.60699267614403,
             "days": 8,
-            "anomaly": 15,
+            "anomaly": 14,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 87.9,
-                "ok": false,
-                "anomaly": true
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 51.3,
@@ -13654,7 +13602,13 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
-                "rate": 94.8,
+                "rate": 95.1,
+                "ok": false,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 91.5,
                 "ok": false,
                 "anomaly": true
               }
@@ -13885,7 +13839,7 @@ const PROMO = [
                 "rate": 99.8,
                 "ok": false,
                 "sparse": false,
-                "buckets": 65,
+                "buckets": 53,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -13955,7 +13909,7 @@ const PROMO = [
                 "rate": 92.3,
                 "ok": false,
                 "sparse": false,
-                "buckets": 224,
+                "buckets": 236,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -13967,11 +13921,11 @@ const PROMO = [
       {
         "n": "deepseek-v4.1-flash",
         "in_site": "deepseek-v4.1-flash",
-        "r": 79.3,
-        "l": 21434,
+        "r": 78.5,
+        "l": 21325,
         "t": 16000,
         "tps": 44.20322468391138,
-        "anomaly": 4,
+        "anomaly": 5,
         "bars": [
           {
             "d": "2026-11-17",
@@ -14195,10 +14149,10 @@ const PROMO = [
           },
           {
             "d": "2026-12-09",
-            "rate": 99.4,
+            "rate": 99.3,
             "ok": false,
             "sparse": false,
-            "buckets": 6,
+            "buckets": 5,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -14265,16 +14219,16 @@ const PROMO = [
           },
           {
             "d": "2026-12-16",
-            "rate": 96.3,
+            "rate": 95.8,
             "ok": false,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
           }
         ],
-        "buckets_24h": 18,
+        "buckets_24h": 19,
         "low_sample": null,
         "free_group": "free",
         "delisted": false,
@@ -14387,18 +14341,24 @@ const PROMO = [
             "rate": 86.7,
             "ok": false,
             "anomaly": true
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 0.0,
+            "ok": false,
+            "anomaly": true
           }
         ],
         "pick": {
           "g": "free",
           "ratio": 0,
           "eff": 0.0,
-          "r": 79.34,
-          "l": 21434,
+          "r": 78.47,
+          "l": 21325,
           "t": 16000,
           "tps": 44.20322468391138,
           "days": null,
-          "anomaly": 4,
+          "anomaly": 5,
           "bars_24h": [
             {
               "d": "12-15 23:00",
@@ -14507,6 +14467,12 @@ const PROMO = [
               "rate": 86.7,
               "ok": false,
               "anomaly": true
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 0.0,
+              "ok": false,
+              "anomaly": true
             }
           ],
           "bars": []
@@ -14518,18 +14484,12 @@ const PROMO = [
             "ratio": 0.15,
             "eff": 0.15,
             "r": 100,
-            "l": 15593,
-            "t": 8192,
-            "tps": 141.06721065330643,
+            "l": 15313,
+            "t": 8118,
+            "tps": 138.48456921441704,
             "days": 8,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -14664,6 +14624,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -14895,7 +14861,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 52,
+                "buckets": 40,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -14965,7 +14931,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 171,
+                "buckets": 183,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -14977,18 +14943,12 @@ const PROMO = [
             "ratio": 0.09,
             "eff": 0.09,
             "r": 99.99,
-            "l": 16924,
-            "t": 7928,
-            "tps": 99.62118569355896,
+            "l": 16759,
+            "t": 7886,
+            "tps": 98.59945506730058,
             "days": 8,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -15123,6 +15083,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -15354,7 +15320,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 65,
+                "buckets": 53,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -15424,7 +15390,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 224,
+                "buckets": 236,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -15435,19 +15401,13 @@ const PROMO = [
             "g": "Go Plan",
             "ratio": 1,
             "eff": 1.0,
-            "r": 99.93,
-            "l": 24006,
-            "t": 10305,
-            "tps": 85.66988836365486,
+            "r": 99.95,
+            "l": 22547,
+            "t": 10219,
+            "tps": 91.87646473308986,
             "days": 8,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 99.7,
-                "ok": false,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -15585,6 +15545,12 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
               }
             ],
             "bars": [
@@ -15810,10 +15776,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-09",
-                "rate": 99.9,
-                "ok": true,
+                "rate": 99.8,
+                "ok": false,
                 "sparse": false,
-                "buckets": 65,
+                "buckets": 53,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -15883,7 +15849,7 @@ const PROMO = [
                 "rate": 99.9,
                 "ok": true,
                 "sparse": false,
-                "buckets": 200,
+                "buckets": 212,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -15894,19 +15860,13 @@ const PROMO = [
             "g": "CNOfficial",
             "ratio": 0.35,
             "eff": 0.35,
-            "r": 99.86,
-            "l": 9120,
+            "r": 99.82,
+            "l": 9118,
             "t": 3282,
-            "tps": 222.02624466270382,
+            "tps": 222.05587654815366,
             "days": 8,
             "anomaly": 1,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 99.1,
@@ -16035,9 +15995,15 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
-                "rate": 48.0,
+                "rate": 40.0,
                 "ok": false,
                 "anomaly": true
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
               }
             ],
             "bars": [
@@ -16266,7 +16232,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 36,
+                "buckets": 31,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -16336,7 +16302,7 @@ const PROMO = [
                 "rate": 96.5,
                 "ok": false,
                 "sparse": false,
-                "buckets": 104,
+                "buckets": 105,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -16347,12 +16313,12 @@ const PROMO = [
             "g": "free",
             "ratio": 0,
             "eff": 0.0,
-            "r": 79.34,
-            "l": 21434,
+            "r": 78.47,
+            "l": 21325,
             "t": 16000,
             "tps": 44.20322468391138,
             "days": 2,
-            "anomaly": 4,
+            "anomaly": 5,
             "bars_24h": [
               {
                 "d": "12-15 23:00",
@@ -16459,6 +16425,12 @@ const PROMO = [
               {
                 "d": "12-16 18:00",
                 "rate": 86.7,
+                "ok": false,
+                "anomaly": true
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 0.0,
                 "ok": false,
                 "anomaly": true
               }
@@ -16756,10 +16728,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-16",
-                "rate": 89.0,
+                "rate": 86.4,
                 "ok": false,
                 "sparse": false,
-                "buckets": 66,
+                "buckets": 68,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -16770,19 +16742,13 @@ const PROMO = [
             "g": "CNCheap2",
             "ratio": 0.055,
             "eff": 0.055,
-            "r": 63.56,
-            "l": 49201,
-            "t": 16000,
-            "tps": 38.008491977654934,
+            "r": 60.73,
+            "l": 47981,
+            "t": 15471,
+            "tps": 38.09615954817261,
             "days": 8,
-            "anomaly": 6,
+            "anomaly": 7,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 65.6,
@@ -16920,6 +16886,12 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 75.4,
+                "ok": false,
+                "anomaly": true
               }
             ],
             "bars": [
@@ -17145,10 +17117,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-09",
-                "rate": 95.0,
+                "rate": 97.1,
                 "ok": false,
                 "sparse": false,
-                "buckets": 64,
+                "buckets": 53,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -17215,10 +17187,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-16",
-                "rate": 88.4,
+                "rate": 88.2,
                 "ok": false,
                 "sparse": false,
-                "buckets": 215,
+                "buckets": 228,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -17230,11 +17202,11 @@ const PROMO = [
       {
         "n": "deepseek-v4.1-flash-1017",
         "in_site": "deepseek-v4.1-flash-1017",
-        "r": 50,
-        "l": 5471,
+        "r": 43.8,
+        "l": 5555,
         "t": 7795,
         "tps": 17.758844845232495,
-        "anomaly": 9,
+        "anomaly": 10,
         "bars": [
           {
             "d": "2026-11-17",
@@ -17528,16 +17500,16 @@ const PROMO = [
           },
           {
             "d": "2026-12-16",
-            "rate": 26.3,
+            "rate": 23.9,
             "ok": false,
             "sparse": false,
-            "buckets": 10,
+            "buckets": 11,
             "checks": null,
             "failures": null,
             "missing_hours": null
           }
         ],
-        "buckets_24h": 11,
+        "buckets_24h": 12,
         "low_sample": null,
         "free_group": "free",
         "delisted": false,
@@ -17608,18 +17580,24 @@ const PROMO = [
             "rate": 50.0,
             "ok": false,
             "anomaly": true
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 0.0,
+            "ok": false,
+            "anomaly": true
           }
         ],
         "pick": {
           "g": "free",
           "ratio": 0,
           "eff": 0.0,
-          "r": 50,
-          "l": 5471,
+          "r": 43.75,
+          "l": 5555,
           "t": 7795,
           "tps": 17.758844845232495,
           "days": null,
-          "anomaly": 9,
+          "anomaly": 10,
           "bars_24h": [
             {
               "d": "12-15 23:00",
@@ -17686,6 +17664,12 @@ const PROMO = [
               "rate": 50.0,
               "ok": false,
               "anomaly": true
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 0.0,
+              "ok": false,
+              "anomaly": true
             }
           ],
           "bars": []
@@ -17696,12 +17680,12 @@ const PROMO = [
             "g": "free",
             "ratio": 0,
             "eff": 0.0,
-            "r": 50,
-            "l": 5471,
+            "r": 43.75,
+            "l": 5555,
             "t": 7795,
             "tps": 17.758844845232495,
             "days": 2,
-            "anomaly": 9,
+            "anomaly": 10,
             "bars_24h": [
               {
                 "d": "12-15 23:00",
@@ -17766,6 +17750,12 @@ const PROMO = [
               {
                 "d": "12-16 15:00",
                 "rate": 50.0,
+                "ok": false,
+                "anomaly": true
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 0.0,
                 "ok": false,
                 "anomaly": true
               }
@@ -18063,10 +18053,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-16",
-                "rate": 40.9,
+                "rate": 37.5,
                 "ok": false,
                 "sparse": false,
-                "buckets": 22,
+                "buckets": 24,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -18456,11 +18446,11 @@ const PROMO = [
     "pick_total": 6,
     "health": {
       "current": {
-        "checked_at": "2026-12-16T18:37:20+08:00",
-        "reach_checked_at": "2026-12-16T18:37:20+08:00",
+        "checked_at": "2026-12-16T19:37:18+08:00",
+        "reach_checked_at": "2026-12-16T19:37:18+08:00",
         "reachable": true
       },
-      "score": 82.3,
+      "score": 84.6,
       "level": "良",
       "rate_window": 99.9,
       "streak_days": 16,
@@ -18762,7 +18752,7 @@ const PROMO = [
           "ok": true,
           "sparse": false,
           "buckets": null,
-          "checks": 19,
+          "checks": 20,
           "failures": 0,
           "missing_hours": 0
         }
@@ -18770,15 +18760,15 @@ const PROMO = [
       "families": [
         {
           "name": "Gemini",
-          "count": 58
+          "count": 59
         },
         {
           "name": "Claude",
-          "count": 44
+          "count": 45
         },
         {
           "name": "GPT",
-          "count": 25
+          "count": 26
         },
         {
           "name": "Grok",
@@ -18809,19 +18799,19 @@ const PROMO = [
           "count": 3
         }
       ],
-      "note": "得分 82.3（良）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 30.3/35（3 个监控模型成功率中位数 86.44%）+ 延迟 2/15（3391ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
+      "note": "得分 84.6（良）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 29.6/35（3 个监控模型成功率中位数 84.55%）+ 延迟 5/15（2014ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
     },
     "net": {
       "direct": {
         "ok": true,
         "code": 200,
-        "ms": 6304,
+        "ms": 5283,
         "note": ""
       },
       "proxy": {
         "ok": true,
         "code": 200,
-        "ms": 2014,
+        "ms": 1981,
         "note": ""
       }
     },
@@ -18829,10 +18819,10 @@ const PROMO = [
       {
         "n": "gpt-image-2.6",
         "in_site": "gpt-image-2.6",
-        "r": 86.4,
-        "l": 22924,
+        "r": 84.5,
+        "l": 22494,
         "t": 0,
-        "tps": 57.27576186299403,
+        "tps": 57.19977820246286,
         "anomaly": 2,
         "bars": [
           {
@@ -19183,10 +19173,10 @@ const PROMO = [
           "g": "生图",
           "ratio": 1,
           "eff": 1.0,
-          "r": 86.44,
-          "l": 22924,
+          "r": 84.55,
+          "l": 22494,
           "t": 0,
-          "tps": 57.27576186299403,
+          "tps": 57.19977820246286,
           "days": null,
           "anomaly": 2,
           "bars_24h": [
@@ -19235,10 +19225,10 @@ const PROMO = [
             "g": "生图",
             "ratio": 1,
             "eff": 1.0,
-            "r": 86.44,
-            "l": 22924,
+            "r": 84.55,
+            "l": 22494,
             "t": 0,
-            "tps": 57.27576186299403,
+            "tps": 57.19977820246286,
             "days": 14,
             "anomaly": 2,
             "bars_24h": [
@@ -19601,7 +19591,7 @@ const PROMO = [
         "n": "[24k]gpt-image-2.6",
         "in_site": "[24k]gpt-image-2.6",
         "r": 5.2,
-        "l": 3147,
+        "l": 3142,
         "t": 0,
         "tps": 96.65726943213855,
         "anomaly": 1,
@@ -19924,8 +19914,8 @@ const PROMO = [
           "g": "生图",
           "ratio": 1,
           "eff": 1.0,
-          "r": 5.21,
-          "l": 3147,
+          "r": 5.15,
+          "l": 3142,
           "t": 0,
           "tps": 96.65726943213855,
           "days": null,
@@ -19946,8 +19936,8 @@ const PROMO = [
             "g": "生图",
             "ratio": 1,
             "eff": 1.0,
-            "r": 5.21,
-            "l": 3147,
+            "r": 5.15,
+            "l": 3142,
             "t": 0,
             "tps": 96.65726943213855,
             "days": 3,
@@ -20295,9 +20285,9 @@ const PROMO = [
         "n": "gpt-image-2.6-sunburst",
         "in_site": "gpt-image-2.6-sunburst",
         "r": 100,
-        "l": 31562,
+        "l": 32267,
         "t": 0,
-        "tps": 45.29259002461495,
+        "tps": 44.54326168101936,
         "anomaly": 0,
         "bars": [],
         "buckets_24h": 0,
@@ -20311,9 +20301,9 @@ const PROMO = [
           "ratio": 1,
           "eff": 1.0,
           "r": 100,
-          "l": 31562,
+          "l": 32267,
           "t": 0,
-          "tps": 45.29259002461495,
+          "tps": 44.54326168101936,
           "days": null,
           "anomaly": 0,
           "bars_24h": [],
@@ -20326,9 +20316,9 @@ const PROMO = [
             "ratio": 1,
             "eff": 1.0,
             "r": 100,
-            "l": 31562,
+            "l": 32267,
             "t": 0,
-            "tps": 45.29259002461495,
+            "tps": 44.54326168101936,
             "days": 0,
             "anomaly": 0,
             "bars_24h": [],
@@ -20605,8 +20595,8 @@ const PROMO = [
     "pick_total": 5,
     "health": {
       "current": {
-        "checked_at": "2026-12-16T18:37:15+08:00",
-        "reach_checked_at": "2026-12-16T18:37:15+08:00",
+        "checked_at": "2026-12-16T19:37:29+08:00",
+        "reach_checked_at": "2026-12-16T19:37:29+08:00",
         "reachable": true
       },
       "score": 93.8,
@@ -20911,7 +20901,7 @@ const PROMO = [
           "ok": true,
           "sparse": false,
           "buckets": null,
-          "checks": 19,
+          "checks": 20,
           "failures": 0,
           "missing_hours": 0
         }
@@ -20946,19 +20936,19 @@ const PROMO = [
           "count": 1
         }
       ],
-      "note": "得分 93.8（优）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 33.8/35（3 个监控模型成功率中位数 96.59%）+ 延迟 10/15（694ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
+      "note": "得分 93.8（优）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 33.8/35（3 个监控模型成功率中位数 96.56%）+ 延迟 10/15（725ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
     },
     "net": {
       "direct": {
         "ok": true,
         "code": 200,
-        "ms": 2168,
+        "ms": 1159,
         "note": ""
       },
       "proxy": {
         "ok": true,
         "code": 200,
-        "ms": 725,
+        "ms": 16856,
         "note": ""
       }
     },
@@ -20967,9 +20957,9 @@ const PROMO = [
         "n": "GLM-5.3-Flash",
         "in_site": "GLM-5.3-Flash",
         "r": 100,
-        "l": 28747,
-        "t": 11553,
-        "tps": 31.819890645911386,
+        "l": 28698,
+        "t": 10024,
+        "tps": 32.08873641840273,
         "anomaly": 0,
         "bars": [
           {
@@ -21267,7 +21257,7 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "sparse": false,
-            "buckets": 10,
+            "buckets": 11,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -21279,12 +21269,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 100.0,
-            "ok": true,
-            "anomaly": false
-          },
           {
             "d": "12-15 20:00",
             "rate": 100.0,
@@ -21368,6 +21352,12 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 100.0,
+            "ok": true,
+            "anomaly": false
           }
         ],
         "pick": {
@@ -21375,18 +21365,12 @@ const PROMO = [
           "ratio": 1,
           "eff": null,
           "r": 100,
-          "l": 28747,
-          "t": 11553,
-          "tps": 31.819890645911386,
+          "l": 28698,
+          "t": 10024,
+          "tps": 32.08873641840273,
           "days": null,
           "anomaly": 0,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 100.0,
-              "ok": true,
-              "anomaly": false
-            },
             {
               "d": "12-15 20:00",
               "rate": 100.0,
@@ -21467,6 +21451,12 @@ const PROMO = [
             },
             {
               "d": "12-16 18:00",
+              "rate": 100.0,
+              "ok": true,
+              "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
               "rate": 100.0,
               "ok": true,
               "anomaly": false
@@ -21803,9 +21793,9 @@ const PROMO = [
         "n": "gemini-3.7-flash",
         "in_site": "gemini-3.7-flash",
         "r": 96.6,
-        "l": 13985,
-        "t": 7969,
-        "tps": 35.909760972734134,
+        "l": 14078,
+        "t": 8034,
+        "tps": 35.646265734761315,
         "anomaly": 2,
         "bars": [
           {
@@ -22100,10 +22090,10 @@ const PROMO = [
           },
           {
             "d": "2026-12-16",
-            "rate": 95.7,
+            "rate": 96.0,
             "ok": false,
             "sparse": false,
-            "buckets": 16,
+            "buckets": 17,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -22115,12 +22105,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 100.0,
-            "ok": true,
-            "anomaly": false
-          },
           {
             "d": "12-15 20:00",
             "rate": 100.0,
@@ -22240,25 +22224,25 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 100.0,
+            "ok": true,
+            "anomaly": false
           }
         ],
         "pick": {
           "g": "default",
           "ratio": 1,
           "eff": null,
-          "r": 96.59,
-          "l": 13985,
-          "t": 7969,
-          "tps": 35.909760972734134,
+          "r": 96.56,
+          "l": 14078,
+          "t": 8034,
+          "tps": 35.646265734761315,
           "days": null,
           "anomaly": 2,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 100.0,
-              "ok": true,
-              "anomaly": false
-            },
             {
               "d": "12-15 20:00",
               "rate": 100.0,
@@ -22378,6 +22362,12 @@ const PROMO = [
               "rate": 100.0,
               "ok": true,
               "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 100.0,
+              "ok": true,
+              "anomaly": false
             }
           ],
           "bars": []
@@ -22388,10 +22378,10 @@ const PROMO = [
       {
         "n": "deepseek-v4.1-flash",
         "in_site": "deepseek-v4.1-flash",
-        "r": 16.9,
-        "l": 863,
+        "r": 17.8,
+        "l": 871,
         "t": 1596,
-        "tps": 39.58168902920284,
+        "tps": 39.51458856136934,
         "anomaly": 21,
         "bars": [
           {
@@ -22686,10 +22676,10 @@ const PROMO = [
           },
           {
             "d": "2026-12-16",
-            "rate": 25.1,
+            "rate": 25.5,
             "ok": false,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -22701,12 +22691,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 0.0,
-            "ok": false,
-            "anomaly": true
-          },
           {
             "d": "12-15 20:00",
             "rate": 0.0,
@@ -22844,25 +22828,25 @@ const PROMO = [
             "rate": 0.0,
             "ok": false,
             "anomaly": true
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 33.3,
+            "ok": false,
+            "anomaly": true
           }
         ],
         "pick": {
           "g": "default",
           "ratio": 1,
           "eff": null,
-          "r": 16.85,
-          "l": 863,
+          "r": 17.78,
+          "l": 871,
           "t": 1596,
-          "tps": 39.58168902920284,
+          "tps": 39.51458856136934,
           "days": null,
           "anomaly": 21,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 0.0,
-              "ok": false,
-              "anomaly": true
-            },
             {
               "d": "12-15 20:00",
               "rate": 0.0,
@@ -22998,6 +22982,12 @@ const PROMO = [
             {
               "d": "12-16 18:00",
               "rate": 0.0,
+              "ok": false,
+              "anomaly": true
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 33.3,
               "ok": false,
               "anomaly": true
             }
@@ -23752,11 +23742,11 @@ const PROMO = [
     "pick_total": 1,
     "health": {
       "current": {
-        "checked_at": "2026-12-16T18:37:27+08:00",
-        "reach_checked_at": "2026-12-16T18:37:27+08:00",
+        "checked_at": "2026-12-16T19:37:52+08:00",
+        "reach_checked_at": "2026-12-16T19:37:52+08:00",
         "reachable": true
       },
-      "score": 93.5,
+      "score": 93.6,
       "level": "优",
       "rate_window": 97.0,
       "streak_days": 14,
@@ -24058,7 +24048,7 @@ const PROMO = [
           "ok": true,
           "sparse": false,
           "buckets": null,
-          "checks": 19,
+          "checks": 20,
           "failures": 0,
           "missing_hours": 0
         }
@@ -24097,19 +24087,19 @@ const PROMO = [
           "count": 1
         }
       ],
-      "note": "得分 93.5（优）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 33.5/35（3 个监控模型成功率中位数 95.60%）+ 延迟 10/15（735ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
+      "note": "得分 93.6（优）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 33.6/35（3 个监控模型成功率中位数 95.89%）+ 延迟 10/15（1107ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
     },
     "net": {
       "direct": {
         "ok": true,
         "code": 200,
-        "ms": 556,
+        "ms": 692,
         "note": ""
       },
       "proxy": {
         "ok": true,
         "code": 200,
-        "ms": 735,
+        "ms": 1792,
         "note": ""
       }
     },
@@ -24117,11 +24107,11 @@ const PROMO = [
       {
         "n": "glm-5.3-flash",
         "in_site": "glm-5.3-flash",
-        "r": 95.6,
-        "l": 41679,
-        "t": 5572,
-        "tps": 61.07059101726255,
-        "anomaly": 7,
+        "r": 95.9,
+        "l": 41524,
+        "t": 5567,
+        "tps": 61.102984458273774,
+        "anomaly": 6,
         "bars": [],
         "buckets_24h": 24,
         "low_sample": null,
@@ -24129,12 +24119,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 91.9,
-            "ok": false,
-            "anomaly": true
-          },
           {
             "d": "12-15 20:00",
             "rate": 95.5,
@@ -24269,6 +24253,12 @@ const PROMO = [
           },
           {
             "d": "12-16 18:00",
+            "rate": 99.2,
+            "ok": false,
+            "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
             "rate": 100.0,
             "ok": true,
             "anomaly": false
@@ -24278,19 +24268,13 @@ const PROMO = [
           "g": "特惠",
           "ratio": 0.3,
           "eff": null,
-          "r": 95.6,
-          "l": 41679,
-          "t": 5572,
-          "tps": 61.07059101726255,
+          "r": 95.89,
+          "l": 41524,
+          "t": 5567,
+          "tps": 61.102984458273774,
           "days": null,
-          "anomaly": 7,
+          "anomaly": 6,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 91.9,
-              "ok": false,
-              "anomaly": true
-            },
             {
               "d": "12-15 20:00",
               "rate": 95.5,
@@ -24425,6 +24409,12 @@ const PROMO = [
             },
             {
               "d": "12-16 18:00",
+              "rate": 99.2,
+              "ok": false,
+              "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
               "rate": 100.0,
               "ok": true,
               "anomaly": false
@@ -24438,19 +24428,13 @@ const PROMO = [
             "g": "特惠",
             "ratio": 0.3,
             "eff": null,
-            "r": 95.6,
-            "l": 41679,
-            "t": 5572,
-            "tps": 61.07059101726255,
+            "r": 95.89,
+            "l": 41515,
+            "t": 5564,
+            "tps": 61.106821195636975,
             "days": 30,
-            "anomaly": 7,
+            "anomaly": 6,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 91.9,
-                "ok": false,
-                "anomaly": true
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 95.5,
@@ -24585,6 +24569,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 99.2,
+                "ok": false,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -24883,10 +24873,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-16",
-                "rate": 97.2,
+                "rate": 97.3,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -24897,12 +24887,12 @@ const PROMO = [
             "g": "稳定",
             "ratio": 0.65,
             "eff": null,
-            "r": 80.49,
-            "l": 104521,
-            "t": 5689,
-            "tps": 18.63171475242683,
+            "r": 76.47,
+            "l": 131472,
+            "t": 6318,
+            "tps": 18.56102572612488,
             "days": 13,
-            "anomaly": 4,
+            "anomaly": 5,
             "bars_24h": [
               {
                 "d": "12-16 04:00",
@@ -24969,6 +24959,12 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 0.0,
+                "ok": false,
+                "anomaly": true
               }
             ],
             "bars": [
@@ -25264,10 +25260,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-16",
-                "rate": 79.7,
+                "rate": 73.1,
                 "ok": false,
                 "sparse": false,
-                "buckets": 11,
+                "buckets": 12,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -25279,10 +25275,10 @@ const PROMO = [
       {
         "n": "deepseek-v4.1-flash-1017",
         "in_site": "deepseek-v4.1-flash-1017",
-        "r": 96.8,
-        "l": 48451,
-        "t": 9059,
-        "tps": 24.53884497448934,
+        "r": 96.7,
+        "l": 49131,
+        "t": 9213,
+        "tps": 23.929710161143106,
         "anomaly": 4,
         "bars": [],
         "buckets_24h": 24,
@@ -25291,12 +25287,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 99.4,
-            "ok": false,
-            "anomaly": false
-          },
           {
             "d": "12-15 20:00",
             "rate": 99.3,
@@ -25431,8 +25421,14 @@ const PROMO = [
           },
           {
             "d": "12-16 18:00",
-            "rate": 98.7,
+            "rate": 99.4,
             "ok": false,
+            "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 100.0,
+            "ok": true,
             "anomaly": false
           }
         ],
@@ -25440,19 +25436,13 @@ const PROMO = [
           "g": "稳定",
           "ratio": 0.65,
           "eff": null,
-          "r": 96.78,
-          "l": 48451,
-          "t": 9059,
-          "tps": 24.53884497448934,
+          "r": 96.7,
+          "l": 49131,
+          "t": 9213,
+          "tps": 23.929710161143106,
           "days": null,
           "anomaly": 4,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 99.4,
-              "ok": false,
-              "anomaly": false
-            },
             {
               "d": "12-15 20:00",
               "rate": 99.3,
@@ -25587,8 +25577,14 @@ const PROMO = [
             },
             {
               "d": "12-16 18:00",
-              "rate": 98.7,
+              "rate": 99.4,
               "ok": false,
+              "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 100.0,
+              "ok": true,
               "anomaly": false
             }
           ],
@@ -25600,19 +25596,13 @@ const PROMO = [
             "g": "稳定",
             "ratio": 0.65,
             "eff": null,
-            "r": 96.78,
-            "l": 48451,
-            "t": 9059,
-            "tps": 24.53884497448934,
+            "r": 96.7,
+            "l": 49131,
+            "t": 9213,
+            "tps": 23.929710161143106,
             "days": 22,
             "anomaly": 4,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 99.4,
-                "ok": false,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 99.3,
@@ -25747,8 +25737,14 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
-                "rate": 98.7,
+                "rate": 99.4,
                 "ok": false,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
                 "anomaly": false
               }
             ],
@@ -26045,10 +26041,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-16",
-                "rate": 99.1,
+                "rate": 99.2,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -26688,13 +26684,13 @@ const PROMO = [
       {
         "n": "deepseek-v4.1-flash-1214",
         "in_site": "deepseek-v4.1-flash-1214",
-        "r": 81.4,
-        "l": 20440,
-        "t": 10983,
-        "tps": 89.69010944963163,
+        "r": 82.7,
+        "l": 19978,
+        "t": 10483,
+        "tps": 88.61872684391294,
         "anomaly": 8,
         "bars": [],
-        "buckets_24h": 18,
+        "buckets_24h": 19,
         "low_sample": null,
         "free_group": "稳定",
         "delisted": false,
@@ -26804,8 +26800,14 @@ const PROMO = [
           },
           {
             "d": "12-16 18:00",
-            "rate": 99.6,
+            "rate": 97.2,
             "ok": false,
+            "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 100.0,
+            "ok": true,
             "anomaly": false
           }
         ],
@@ -26813,10 +26815,10 @@ const PROMO = [
           "g": "稳定",
           "ratio": 0.65,
           "eff": null,
-          "r": 81.42,
-          "l": 20440,
-          "t": 10983,
-          "tps": 89.69010944963163,
+          "r": 82.74,
+          "l": 19978,
+          "t": 10483,
+          "tps": 88.61872684391294,
           "days": null,
           "anomaly": 8,
           "bars_24h": [
@@ -26924,8 +26926,14 @@ const PROMO = [
             },
             {
               "d": "12-16 18:00",
-              "rate": 99.6,
+              "rate": 97.2,
               "ok": false,
+              "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 100.0,
+              "ok": true,
               "anomaly": false
             }
           ],
@@ -26937,10 +26945,10 @@ const PROMO = [
             "g": "稳定",
             "ratio": 0.65,
             "eff": null,
-            "r": 81.42,
-            "l": 20440,
-            "t": 10983,
-            "tps": 89.69010944963163,
+            "r": 82.74,
+            "l": 19978,
+            "t": 10483,
+            "tps": 88.61872684391294,
             "days": 1,
             "anomaly": 8,
             "bars_24h": [
@@ -27048,8 +27056,14 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
-                "rate": 99.6,
+                "rate": 97.2,
                 "ok": false,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
                 "anomaly": false
               }
             ],
@@ -27346,10 +27360,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-16",
-                "rate": 81.0,
+                "rate": 81.9,
                 "ok": false,
                 "sparse": false,
-                "buckets": 18,
+                "buckets": 19,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -27553,8 +27567,8 @@ const PROMO = [
     "pick_total": 3,
     "health": {
       "current": {
-        "checked_at": "2026-12-16T18:37:36+08:00",
-        "reach_checked_at": "2026-12-16T18:37:36+08:00",
+        "checked_at": "2026-12-16T19:38:03+08:00",
+        "reach_checked_at": "2026-12-16T19:38:03+08:00",
         "reachable": true
       },
       "score": 95.0,
@@ -27859,7 +27873,7 @@ const PROMO = [
           "ok": true,
           "sparse": false,
           "buckets": null,
-          "checks": 19,
+          "checks": 20,
           "failures": 0,
           "missing_hours": 0
         }
@@ -27871,7 +27885,7 @@ const PROMO = [
         },
         {
           "name": "Claude",
-          "count": 11
+          "count": 10
         },
         {
           "name": "DeepSeek",
@@ -27898,19 +27912,19 @@ const PROMO = [
           "count": 1
         }
       ],
-      "note": "得分 95.0（优）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 35.0/35（3 个监控模型成功率中位数 99.93%）+ 延迟 10/15（788ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
+      "note": "得分 95.0（优）｜连通性 35/35（最近 5 次采样多数值：直连 5/5、代理 5/5、延迟中位数 5 次） + 免费模型 35.0/35（3 个监控模型成功率中位数 99.93%）+ 延迟 10/15（694ms）+ 观测证据 15/15（≥7 天）｜规则 连通性 35 + 免费模型 35 + 延迟 15 + 观测证据 15 = 100｜等级 优 ≥90 / 良 ≥70 / 可用 ≥50 / 异常 ≥30 / 离线 \u003c30"
     },
     "net": {
       "direct": {
         "ok": true,
         "code": 200,
-        "ms": 2496,
+        "ms": 4246,
         "note": ""
       },
       "proxy": {
         "ok": true,
         "code": 200,
-        "ms": 670,
+        "ms": 694,
         "note": ""
       }
     },
@@ -27919,9 +27933,9 @@ const PROMO = [
         "n": "claude-opus-5-5",
         "in_site": "claude-opus-5-5",
         "r": 100.0,
-        "l": 9234,
-        "t": 4267,
-        "tps": 337.15053828487964,
+        "l": 9263,
+        "t": 4279,
+        "tps": 337.7501020232316,
         "anomaly": 0,
         "bars": [
           {
@@ -28209,7 +28223,7 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "sparse": false,
-            "buckets": 5,
+            "buckets": 4,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -28219,7 +28233,7 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -28231,12 +28245,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 100.0,
-            "ok": true,
-            "anomaly": false
-          },
           {
             "d": "12-15 20:00",
             "rate": 100.0,
@@ -28374,6 +28382,12 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 100.0,
+            "ok": true,
+            "anomaly": false
           }
         ],
         "pick": {
@@ -28381,18 +28395,12 @@ const PROMO = [
           "ratio": 0.08,
           "eff": 0.08,
           "r": 99.96,
-          "l": 9234,
-          "t": 4267,
-          "tps": 337.15053828487964,
+          "l": 9263,
+          "t": 4279,
+          "tps": 337.7501020232316,
           "days": null,
           "anomaly": 0,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 100.0,
-              "ok": true,
-              "anomaly": false
-            },
             {
               "d": "12-15 20:00",
               "rate": 100.0,
@@ -28527,6 +28535,12 @@ const PROMO = [
             },
             {
               "d": "12-16 18:00",
+              "rate": 100.0,
+              "ok": true,
+              "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
               "rate": 100.0,
               "ok": true,
               "anomaly": false
@@ -29231,18 +29245,12 @@ const PROMO = [
             "ratio": 0.08,
             "eff": 0.08,
             "r": 99.96,
-            "l": 9234,
-            "t": 4267,
-            "tps": 337.15053828487964,
+            "l": 9263,
+            "t": 4279,
+            "tps": 337.7501020232316,
             "days": 2,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -29377,6 +29385,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -29668,7 +29682,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -29678,7 +29692,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -29691,9 +29705,9 @@ const PROMO = [
         "n": "gpt-6-astra",
         "in_site": "gpt-6-astra",
         "r": 99.9,
-        "l": 23086,
-        "t": 13693,
-        "tps": 55.167633056171454,
+        "l": 22974,
+        "t": 13628,
+        "tps": 54.46099535709038,
         "anomaly": 0,
         "bars": [
           {
@@ -29978,10 +29992,10 @@ const PROMO = [
           },
           {
             "d": "2026-12-15",
-            "rate": 99.2,
+            "rate": 99.1,
             "ok": false,
             "sparse": false,
-            "buckets": 5,
+            "buckets": 4,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -29991,7 +30005,7 @@ const PROMO = [
             "rate": 99.7,
             "ok": false,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -30003,12 +30017,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 100.0,
-            "ok": true,
-            "anomaly": false
-          },
           {
             "d": "12-15 20:00",
             "rate": 100.0,
@@ -30146,6 +30154,12 @@ const PROMO = [
             "rate": 100.0,
             "ok": true,
             "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 100.0,
+            "ok": true,
+            "anomaly": false
           }
         ],
         "pick": {
@@ -30153,18 +30167,12 @@ const PROMO = [
           "ratio": 0.03,
           "eff": 0.03,
           "r": 99.93,
-          "l": 23086,
-          "t": 13693,
-          "tps": 55.167633056171454,
+          "l": 22974,
+          "t": 13628,
+          "tps": 54.46099535709038,
           "days": null,
           "anomaly": 0,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 100.0,
-              "ok": true,
-              "anomaly": false
-            },
             {
               "d": "12-15 20:00",
               "rate": 100.0,
@@ -30302,6 +30310,12 @@ const PROMO = [
               "rate": 100.0,
               "ok": true,
               "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
+              "rate": 100.0,
+              "ok": true,
+              "anomaly": false
             }
           ],
           "bars": []
@@ -30313,18 +30327,12 @@ const PROMO = [
             "ratio": 0.2,
             "eff": 0.2,
             "r": 100,
-            "l": 12985,
-            "t": 8576,
-            "tps": 1.1974861531558567,
+            "l": 12253,
+            "t": 6550,
+            "tps": 1.160840588587012,
             "days": 2,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 22:00",
                 "rate": 100.0,
@@ -30702,7 +30710,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": true,
-                "buckets": 2,
+                "buckets": 1,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -31372,18 +31380,12 @@ const PROMO = [
             "ratio": 0.03,
             "eff": 0.03,
             "r": 99.93,
-            "l": 23086,
-            "t": 13693,
-            "tps": 55.167633056171454,
+            "l": 22974,
+            "t": 13628,
+            "tps": 54.46099535709038,
             "days": 2,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -31518,6 +31520,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
@@ -31809,17 +31817,17 @@ const PROMO = [
                 "rate": 99.9,
                 "ok": true,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
               },
               {
                 "d": "2026-12-16",
-                "rate": 99.9,
+                "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -31830,19 +31838,13 @@ const PROMO = [
             "g": "chatgpt-plus【不降智特惠】",
             "ratio": 0.04,
             "eff": 0.04,
-            "r": 99.19,
-            "l": 21987,
-            "t": 12314,
-            "tps": 51.88474444814449,
+            "r": 99.22,
+            "l": 21591,
+            "t": 12011,
+            "tps": 52.675623481529165,
             "days": 2,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 96.7,
-                "ok": false,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 98.2,
@@ -31977,7 +31979,13 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
-                "rate": 97.9,
+                "rate": 98.0,
+                "ok": false,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 98.3,
                 "ok": false,
                 "anomaly": false
               }
@@ -32265,10 +32273,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-15",
-                "rate": 98.7,
+                "rate": 99.2,
                 "ok": false,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -32278,7 +32286,7 @@ const PROMO = [
                 "rate": 99.2,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -32289,19 +32297,13 @@ const PROMO = [
             "g": "chatgpt-plus【稳定】",
             "ratio": 0.08,
             "eff": 0.08,
-            "r": 99.14,
-            "l": 25279,
-            "t": 13233,
-            "tps": 42.82268922110181,
+            "r": 99.02,
+            "l": 24910,
+            "t": 12911,
+            "tps": 42.4049536091727,
             "days": 2,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 98.5,
@@ -32439,6 +32441,12 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 96.6,
+                "ok": false,
+                "anomaly": false
               }
             ],
             "bars": [
@@ -32724,20 +32732,20 @@ const PROMO = [
               },
               {
                 "d": "2026-12-15",
-                "rate": 98.8,
+                "rate": 98.5,
                 "ok": false,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
               },
               {
                 "d": "2026-12-16",
-                "rate": 99.7,
+                "rate": 99.5,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -32748,19 +32756,13 @@ const PROMO = [
             "g": "chatgpt-pro【稳定】",
             "ratio": 0.13,
             "eff": 0.13,
-            "r": 98.83,
-            "l": 21143,
-            "t": 10387,
-            "tps": 57.848239928306384,
+            "r": 98.95,
+            "l": 19596,
+            "t": 9405,
+            "tps": 57.69187388251541,
             "days": 2,
             "anomaly": 2,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -32898,6 +32900,12 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
               }
             ],
             "bars": [
@@ -33183,10 +33191,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-15",
-                "rate": 96.1,
+                "rate": 95.1,
                 "ok": false,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -33196,7 +33204,7 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -33207,19 +33215,13 @@ const PROMO = [
             "g": "chatgpt-官key【企业】",
             "ratio": 0.4,
             "eff": 0.4,
-            "r": 95.51,
-            "l": 13833,
-            "t": 11412,
-            "tps": 35.96921771799067,
+            "r": 95.74,
+            "l": 13580,
+            "t": 10785,
+            "tps": 40.90025594250713,
             "days": 2,
             "anomaly": 1,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -33354,9 +33356,15 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
-                "rate": 80.0,
+                "rate": 84.6,
                 "ok": false,
                 "anomaly": true
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
               }
             ],
             "bars": [
@@ -33645,17 +33653,17 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
               },
               {
                 "d": "2026-12-16",
-                "rate": 98.9,
+                "rate": 99.2,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -33668,9 +33676,9 @@ const PROMO = [
         "n": "gpt-6.1-sol",
         "in_site": "gpt-6.1-sol",
         "r": 99.7,
-        "l": 39703,
-        "t": 15496,
-        "tps": 53.294498145979496,
+        "l": 39778,
+        "t": 15472,
+        "tps": 52.537483530196155,
         "anomaly": 0,
         "bars": [
           {
@@ -33955,10 +33963,10 @@ const PROMO = [
           },
           {
             "d": "2026-12-15",
-            "rate": 97.6,
+            "rate": 97.4,
             "ok": false,
             "sparse": false,
-            "buckets": 5,
+            "buckets": 4,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -33968,7 +33976,7 @@ const PROMO = [
             "rate": 99.2,
             "ok": false,
             "sparse": false,
-            "buckets": 19,
+            "buckets": 20,
             "checks": null,
             "failures": null,
             "missing_hours": null
@@ -33980,12 +33988,6 @@ const PROMO = [
         "delisted": false,
         "why": "",
         "bars_24h": [
-          {
-            "d": "12-15 19:00",
-            "rate": 99.5,
-            "ok": false,
-            "anomaly": false
-          },
           {
             "d": "12-15 20:00",
             "rate": 99.7,
@@ -34123,6 +34125,12 @@ const PROMO = [
             "rate": 99.6,
             "ok": false,
             "anomaly": false
+          },
+          {
+            "d": "12-16 19:00",
+            "rate": 99.6,
+            "ok": false,
+            "anomaly": false
           }
         ],
         "pick": {
@@ -34130,18 +34138,12 @@ const PROMO = [
           "ratio": 0.03,
           "eff": 0.03,
           "r": 99.66,
-          "l": 39703,
-          "t": 15496,
-          "tps": 53.294498145979496,
+          "l": 39778,
+          "t": 15472,
+          "tps": 52.537483530196155,
           "days": null,
           "anomaly": 0,
           "bars_24h": [
-            {
-              "d": "12-15 19:00",
-              "rate": 99.5,
-              "ok": false,
-              "anomaly": false
-            },
             {
               "d": "12-15 20:00",
               "rate": 99.7,
@@ -34276,6 +34278,12 @@ const PROMO = [
             },
             {
               "d": "12-16 18:00",
+              "rate": 99.6,
+              "ok": false,
+              "anomaly": false
+            },
+            {
+              "d": "12-16 19:00",
               "rate": 99.6,
               "ok": false,
               "anomaly": false
@@ -34974,18 +34982,12 @@ const PROMO = [
             "ratio": 0.03,
             "eff": 0.03,
             "r": 99.66,
-            "l": 39703,
-            "t": 15496,
-            "tps": 53.29444071962626,
+            "l": 39779,
+            "t": 15472,
+            "tps": 52.53749031495602,
             "days": 2,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 99.5,
-                "ok": false,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 99.7,
@@ -35120,6 +35122,12 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
+                "rate": 99.6,
+                "ok": false,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
                 "rate": 99.6,
                 "ok": false,
                 "anomaly": false
@@ -35408,10 +35416,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-15",
-                "rate": 99.6,
+                "rate": 99.7,
                 "ok": false,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -35421,7 +35429,7 @@ const PROMO = [
                 "rate": 99.6,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -35432,19 +35440,13 @@ const PROMO = [
             "g": "chatgpt-pro【稳定】",
             "ratio": 0.13,
             "eff": 0.13,
-            "r": 99.48,
-            "l": 21978,
-            "t": 13185,
-            "tps": 49.24535877726192,
+            "r": 99.62,
+            "l": 20923,
+            "t": 12412,
+            "tps": 50.53933798594936,
             "days": 2,
             "anomaly": 0,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 98.0,
-                "ok": false,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 99.5,
@@ -35582,6 +35584,12 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
               }
             ],
             "bars": [
@@ -35867,10 +35875,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-15",
-                "rate": 98.8,
+                "rate": 99.0,
                 "ok": false,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -35880,7 +35888,7 @@ const PROMO = [
                 "rate": 99.8,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -35891,19 +35899,13 @@ const PROMO = [
             "g": "chatgpt-plus【稳定】",
             "ratio": 0.08,
             "eff": 0.08,
-            "r": 98.86,
-            "l": 30478,
-            "t": 12196,
-            "tps": 48.905992929929894,
+            "r": 98.76,
+            "l": 29459,
+            "t": 11644,
+            "tps": 48.87099499580152,
             "days": 2,
             "anomaly": 2,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 99.4,
-                "ok": false,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 94.2,
@@ -36038,7 +36040,13 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
-                "rate": 98.1,
+                "rate": 98.6,
+                "ok": false,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 97.5,
                 "ok": false,
                 "anomaly": false
               }
@@ -36326,20 +36334,20 @@ const PROMO = [
               },
               {
                 "d": "2026-12-15",
-                "rate": 95.7,
+                "rate": 94.8,
                 "ok": false,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
               },
               {
                 "d": "2026-12-16",
-                "rate": 99.5,
+                "rate": 99.4,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -36350,19 +36358,13 @@ const PROMO = [
             "g": "chatgpt-官key【企业】",
             "ratio": 0.4,
             "eff": 0.4,
-            "r": 98.61,
-            "l": 32932,
-            "t": 20304,
-            "tps": 37.38579556024449,
+            "r": 98.17,
+            "l": 30774,
+            "t": 18033,
+            "tps": 34.186874052664805,
             "days": 2,
             "anomaly": 4,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -36494,6 +36496,12 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
               }
             ],
             "bars": [
@@ -36782,17 +36790,17 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
               },
               {
                 "d": "2026-12-16",
-                "rate": 96.3,
+                "rate": 96.5,
                 "ok": false,
                 "sparse": false,
-                "buckets": 18,
+                "buckets": 19,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -36803,19 +36811,13 @@ const PROMO = [
             "g": "chatgpt-pro【企业】",
             "ratio": 0.2,
             "eff": 0.2,
-            "r": 96.94,
-            "l": 19973,
-            "t": 12521,
-            "tps": 60.13677031426667,
+            "r": 97.31,
+            "l": 19805,
+            "t": 11891,
+            "tps": 60.93232195843554,
             "days": 2,
             "anomaly": 1,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 100.0,
-                "ok": true,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 100.0,
@@ -36953,6 +36955,12 @@ const PROMO = [
                 "rate": 100.0,
                 "ok": true,
                 "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 100.0,
+                "ok": true,
+                "anomaly": false
               }
             ],
             "bars": [
@@ -37238,10 +37246,10 @@ const PROMO = [
               },
               {
                 "d": "2026-12-15",
-                "rate": 91.8,
+                "rate": 89.8,
                 "ok": false,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -37251,7 +37259,7 @@ const PROMO = [
                 "rate": 99.7,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
@@ -37262,19 +37270,13 @@ const PROMO = [
             "g": "chatgpt-plus【不降智特惠】",
             "ratio": 0.04,
             "eff": 0.04,
-            "r": 94.85,
-            "l": 25185,
-            "t": 14259,
-            "tps": 44.54834871751157,
+            "r": 94.41,
+            "l": 25800,
+            "t": 13685,
+            "tps": 44.98029680777163,
             "days": 2,
             "anomaly": 7,
             "bars_24h": [
-              {
-                "d": "12-15 19:00",
-                "rate": 97.5,
-                "ok": false,
-                "anomaly": false
-              },
               {
                 "d": "12-15 20:00",
                 "rate": 88.3,
@@ -37409,7 +37411,13 @@ const PROMO = [
               },
               {
                 "d": "12-16 18:00",
-                "rate": 98.0,
+                "rate": 97.8,
+                "ok": false,
+                "anomaly": false
+              },
+              {
+                "d": "12-16 19:00",
+                "rate": 97.9,
                 "ok": false,
                 "anomaly": false
               }
@@ -37697,20 +37705,20 @@ const PROMO = [
               },
               {
                 "d": "2026-12-15",
-                "rate": 93.6,
+                "rate": 92.7,
                 "ok": false,
                 "sparse": false,
-                "buckets": 5,
+                "buckets": 4,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
               },
               {
                 "d": "2026-12-16",
-                "rate": 97.0,
+                "rate": 97.1,
                 "ok": false,
                 "sparse": false,
-                "buckets": 19,
+                "buckets": 20,
                 "checks": null,
                 "failures": null,
                 "missing_hours": null
