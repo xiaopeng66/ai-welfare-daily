@@ -668,6 +668,36 @@ finally:
     c.CACHE_DIR = _old_budget_cache
     shutil.rmtree(_budget_cache, ignore_errors=True)
 
+# 普通通道的墙钟预算（2026-12-17：连续 6 轮主站腿 exit=124，py-spy 停在 annotate 的
+# TLS 握手 —— 普通通道只有条数上限，网络退化时 60 条 × 40s 直接撞穿腿超时）。
+_old_budget_cache = c.CACHE_DIR
+_budget_cache = tempfile.mkdtemp()
+c.CACHE_DIR = _budget_cache
+try:
+    _nrows = [{"id": str(950 + i), "source": "linuxsb_首页",
+               "url": "https://linux.sb/topic/%d" % (950 + i),
+               "title": "普通通道预算 %d" % i,
+               "created_at": "2026-10-15T06:00:00+00:00"} for i in range(8)]
+    _n_calls = []
+
+    def _slow_normal(url, timeout=20):
+        _n_calls.append(url)
+        _time.sleep(0.35)               # 模拟「每条都要耗满超时」的网络退化
+        raise OSError("handshake timed out")
+
+    _n_done = c.annotate(_nrows, _slow_normal, limit=8, delay=0,
+                         normal_budget_s=0.8, now=_time.time(), ttl_h=24)
+    check(len(_n_calls) < 8, "普通通道墙钟预算用尽即收手（没有把 8 条全试满）", len(_n_calls))
+    check(len(_n_calls) >= 1, "普通通道预算内至少试过一条", _n_calls)
+
+    _n_calls2 = []
+    c.annotate(_nrows, lambda u, timeout=20: (_n_calls2.append(u) or (_ for _ in ()).throw(OSError("x"))),
+               limit=8, delay=0, normal_budget_s=0, now=_time.time(), ttl_h=24)
+    check(not _n_calls2, "普通通道预算 0 = 本轮不判（不会退化成无上限）", _n_calls2)
+finally:
+    c.CACHE_DIR = _old_budget_cache
+    shutil.rmtree(_budget_cache, ignore_errors=True)
+
 print("\n== annotate：预算、缓存、失败跳过 ==")
 tmp = tempfile.mkdtemp()
 old_cache = c.CACHE_DIR

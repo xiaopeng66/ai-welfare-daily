@@ -735,7 +735,7 @@ def annotate(rows: list[dict], fetch: Callable[..., str],
              ttl_h: float = DEFAULT_TTL_H, now: float | None = None,
              stealth_fetch: Callable[..., str] | None = None, stealth_limit: int = 8,
              stealth_delay: float = 20.0, stealth_timeout: int = 60,
-             stealth_budget_s: float = 420.0,
+             stealth_budget_s: float = 420.0, normal_budget_s: float = 900.0,
              log: Callable[[str], None] | None = None,
              review_urls: set[str] | None = None, review_limit: int = 4) -> int:
     """给缺 offer（过期/版本落后也算）的行补判。就地改 rows，返回判定成功条数。
@@ -750,11 +750,17 @@ def annotate(rows: list[dict], fetch: Callable[..., str],
         每条 ~20 秒起步、偶发 429 还要退避；实测 12 条就能把整轮 fetch 拖过 40 分钟的
         腿超时（2026-11-24 exit=124）。超预算就收手，剩下的下一轮再来 —— 正文只影响
         折叠，不影响入库，宁可少判几条也不能把整轮跑死。
+      · 普通通道同样有**墙钟预算**（normal_budget_s，默认 900 秒）：它原来只有条数上限，
+        一旦代理/TLS 退化，每条失败都要耗满 timeout×2（20s × 2 = 40s），60 条就是
+        2400s —— 2026-12-17 17:37/18:37/20:37/21:37/22:37/23:37 连续 6 轮主站腿 exit=124，
+        py-spy 三次采样都停在 ssl do_handshake ← _fetch_with_cache ← annotate。与隐身通道
+        同一条原则：超预算就收手，缺的下一轮再判，绝不把整轮跑死。
     抓不到正文不写 offer（下一轮再试），绝不让正文层拖垮主链。
     """
     say = log or (lambda _m: None)
     clock = time.time() if now is None else now
     stealth_deadline = clock + max(0.0, stealth_budget_s)
+    normal_deadline = clock + max(0.0, normal_budget_s)
     review_set = set(review_urls or ())
     unique = {}
     for row in rows:
@@ -845,6 +851,11 @@ def annotate(rows: list[dict], fetch: Callable[..., str],
     per_src: dict[str, int] = {}
     for r in normal:
         if attempted >= limit:
+            break
+        # `>=` 而不是 `>`：Windows 的 time.time() 只有 ~15.6ms 分辨率，预算传 0 时
+        # 首轮的 time.time() 可能与 clock 相等；用 `>=` 才能让「0 = 本轮不判」确定成立。
+        if time.time() >= normal_deadline:
+            say(f"[content] 正文普通通道预算 {int(normal_budget_s)}s 用尽 → 本轮收手")
             break
         src = r["source"].split("_")[0]
         if per_src.get(src, 0) >= PER_SOURCE_CAP or not r.get("url"):

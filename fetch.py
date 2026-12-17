@@ -2021,6 +2021,15 @@ def main():
         "2026-11-24 实测能把整轮 fetch 拖过 40 分钟腿超时（exit=124）→ 超预算就收手，下轮再判。",
     )
     ap.add_argument(
+        "--content-budget",
+        type=float,
+        default=900.0,
+        help="正文普通通道的墙钟预算秒数，默认 900。普通通道原来只有条数上限（60 条）："
+        "代理/TLS 退化时每条失败耗满 timeout×2，60 条就是 2400s，直接撞上腿超时 "
+        "（2026-12-17 连续 6 轮 exit=124，py-spy 采样停在 annotate 的 TLS 握手）。"
+        "超预算就收手，缺的下一轮再判。",
+    )
+    ap.add_argument(
         "--content-limit",
         type=int,
         default=60,
@@ -2456,6 +2465,7 @@ def main():
                 stealth_fetch=stealth, stealth_limit=stealth_limit,
                 stealth_delay=max(0.0, args.content_stealth_delay),
                 stealth_budget_s=max(0.0, args.content_stealth_budget),
+                normal_budget_s=max(0.0, args.content_budget),
                 log=lambda m: print(m, file=sys.stderr),
             )
         except Exception as exc:          # 正文层永不拖垮主链
