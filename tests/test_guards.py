@@ -531,7 +531,7 @@ print('\n== linux.do 列表：curl_cffi 主路 + 挑战重试 ==')
 # 没有任何红灯。这里用桩件把重试与退避路径钉住。
 # 2026-12-23：Cloudflare 对自动化 Chrome 的列表接口一律给 managed challenge
 # （307→403「Just a moment」，26/26 轮失败），对 curl_cffi 的 Chrome 指纹放行、
-# 被挑战后约 15 秒恢复 —— 所以主路是 curl_cffi，403 也要退避重试 15s；
+# 是概率放行（约一半请求 200，与等待时长无关）—— 所以主路是 curl_cffi，403 重试 5s、最多 6 次；
 # 429 仍等 30s；Scrapling StealthyFetcher 只在 curl_cffi 装不上时兜底。
 # 这个套件是**离线自包含**的：curl_cffi 全是桩件、不发任何请求，所以它必须把
 # LINUXDO_ENABLED 固定成「开」。CI 的 daily-update 工作流把它设成 **job 级**环境变量
@@ -579,7 +579,7 @@ def _clear_ld():
     _ld_kwargs.clear()
 
 
-# ① 首次 403（CF 挑战）→ 退避 15s 后成功：两页都要拿到
+# ① 首次 403（CF 挑战）→ 退避 5s 后成功：两页都要拿到
 def _c_403_then_ok(url, **kwargs):
     _ld_calls.append(url)
     _ld_kwargs.append(kwargs)
@@ -589,9 +589,9 @@ def _c_403_then_ok(url, **kwargs):
 _use_curl(_c_403_then_ok)
 _clear_ld()
 _rows = _real_fetch_linuxdo_welfare()
-check(len(_rows) == 10, 'a Cloudflare 403 on the first attempt is retried (15s) and the page is recovered',
+check(len(_rows) == 10, 'a Cloudflare 403 on the first attempt is retried (5s) and the page is recovered',
       f'{len(_rows)} rows')
-check(_ld_slept == [15], 'the 403 retry waits 15s before re-requesting (not a hot loop)', _ld_slept)
+check(_ld_slept == [5], 'the 403 retry waits 5s before re-requesting (not a hot loop)', _ld_slept)
 check(all(k.get('impersonate') == 'chrome' for k in _ld_kwargs),
       'the list fetch impersonates Chrome TLS fingerprint via curl_cffi',
       f'{_ld_kwargs}')
@@ -608,7 +608,7 @@ _rows = _real_fetch_linuxdo_welfare()
 check(len(_rows) == 10 and _ld_slept == [30],
       'a 429 is retried after 30s (not a hot loop)', f'{len(_rows)} rows, slept={_ld_slept}')
 
-# ③ 一直 403 → 试满 4 次后放弃并停止，不再去打第二页
+# ③ 一直 403 → 试满 6 次后放弃并停止，不再去打第二页
 def _c_always_403(url, **kwargs):
     _ld_calls.append(url)
     return _FakeResp(403, 'x' * 2000)
@@ -618,8 +618,8 @@ _use_curl(_c_always_403)
 _clear_ld()
 _rows = _real_fetch_linuxdo_welfare()
 check(_rows == [], 'a persistent 403 yields no rows rather than garbage', len(_rows))
-check(len(_ld_calls) == 4 and len(_ld_slept) == 3,
-      'after a persistent challenge page 1 gives up (4 attempts, no page 2)',
+check(len(_ld_calls) == 6 and len(_ld_slept) == 5,
+      'after a persistent challenge page 1 gives up (6 attempts, no page 2)',
       f'{len(_ld_calls)} requests, slept={_ld_slept}')
 
 # ④ 全 200 → 恰好两页两次请求、零睡眠（重试不能拖慢正常路径）

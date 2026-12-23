@@ -1249,9 +1249,10 @@ def fetch_linuxdo_welfare() -> list:
 
     2026-12-23：linux.do 的 Cloudflare 现在对自动化 Chrome（Scrapling StealthyFetcher，
     headless 与否都一样）的栏目接口一律给 managed challenge —— 307→403「Just a moment」，
-    26/26 轮全失败；而对 curl_cffi 模拟的 Chrome TLS/H2 指纹放行（实测连过 5 个请求，
-    第 6 个才被挑战，被挑战后约 15 秒恢复 200）。所以列表改走 curl_cffi（快、不用起
-    浏览器），装不上 curl_cffi 时退回旧的 Scrapling StealthyFetcher 路径。
+    26/26 轮全失败；而对 curl_cffi 模拟的 Chrome TLS/H2 指纹是**概率放行**（实测同一指纹
+    连续 8 次 = 200/403/403/403/200/403/200/200，约一半通过，与等待时长无关）。
+    所以列表改走 curl_cffi（快、不用起浏览器）+ 多次重试，装不上 curl_cffi 时退回旧的
+    Scrapling StealthyFetcher 路径。
 
     Uses CSS selectors on the rendered page to extract topic links, then
     parses escaped JSON in the HTML for created_at timestamps.
@@ -1288,7 +1289,7 @@ def fetch_linuxdo_welfare() -> list:
 
     proxy = _linuxdo_proxy() if curl_requests is not None else None
     all_topics = []
-    attempts = 4
+    attempts = 6
 
     for page_num in range(1, 3):
         url = f"{BASE_LINUXDO}/c/welfare/36.json"
@@ -1301,8 +1302,10 @@ def fetch_linuxdo_welfare() -> list:
         # a whole page (the run still "succeeds" and merges what it has, so
         # nothing goes red). Fetching the same page again normally works, and
         # the retry cost is paid only by the runs that were losing data.
-        # 2026-12-23：Cloudflare 的 managed challenge 回 403（不是 429）且冷却约
-        # 15 秒，所以 403 也要重试、等 15 秒。
+        # 2026-12-23：Cloudflare 的 managed challenge 回 403（不是 429）。实测这个
+        # 挑战是概率性的：同一指纹连续 8 次请求 = [200,403,403,403,200,403,200,200]，
+        # 大约一半放行、与等待多久无关（等 15/60 秒也照样可能 403）；所以 403 也重试、
+        # 间隔 5 秒、试满 6 次（通过概率 ~1-0.5^6），429 仍等 30 秒。
         raw = None
         for attempt in range(1, attempts + 1):
             try:
@@ -1331,7 +1334,7 @@ def fetch_linuxdo_welfare() -> list:
                     f"linux.do welfare page {page_num}: status={status}"
                 )
                 break
-            wait = 30 if status == 429 else 15
+            wait = 30 if status == 429 else 5
             print(
                 f"[info] linux.do welfare page {page_num}: {status}, retrying in {wait}s",
                 file=sys.stderr,
