@@ -525,14 +525,18 @@ check(len(untagged) <= len(_store_titles()) * 0.10,
 for t in untagged:
     print('   untagged:', t[:76])
 
-print('\n== linux.do 的 429 要重试一次，而不是丢掉整页 ==')
+print('\n== linux.do 列表：curl_cffi 主路 + 挑战重试 ==')
 # 抓取节奏提到每小时后实测：17 轮里 4 轮 page2 拿到 429、1 轮 page1 拿到 429，
 # 而旧代码对 429 直接 continue 到下一页 —— 整页 30 条静默丢失，且运行仍然「成功」，
-# 没有任何红灯。这里用桩件把三种路径钉住。
-# 这个套件是**离线自包含**的：Scrapling 全是桩件、不发任何请求，所以它必须把
+# 没有任何红灯。这里用桩件把重试与退避路径钉住。
+# 2026-12-23：Cloudflare 对自动化 Chrome 的列表接口一律给 managed challenge
+# （307→403「Just a moment」，26/26 轮失败），对 curl_cffi 的 Chrome 指纹放行、
+# 被挑战后约 15 秒恢复 —— 所以主路是 curl_cffi，403 也要退避重试 15s；
+# 429 仍等 30s；Scrapling StealthyFetcher 只在 curl_cffi 装不上时兜底。
+# 这个套件是**离线自包含**的：curl_cffi 全是桩件、不发任何请求，所以它必须把
 # LINUXDO_ENABLED 固定成「开」。CI 的 daily-update 工作流把它设成 **job 级**环境变量
 # （数据中心 IP 会被 linux.do 回 429），变量一旦泄漏进来，fetch_linuxdo_welfare()
-# 会在函数开头直接 return []，下面三个用例就全部拿到 0 请求 / 0 行而变红
+# 会在函数开头直接 return []，下面这些用例就全部拿到 0 请求 / 0 行而变红
 # ——2026-10-05 22:45 那次定时运行就是这么挂的（本地与 push 触发的 Tests 工作流不设
 # 这个变量，所以一直没暴露）。测的是重试逻辑，就不该受运行环境开关影响。
 _ambient_linuxdo = os.environ.get('LINUXDO_ENABLED')
@@ -545,77 +549,119 @@ class _FakePage:
         self.body = body
 
 
+class _FakeResp:
+    def __init__(self, status, body):
+        self.status_code = status
+        self.text = body
+
+
 _ld_topics = [{'id': i, 'title': f'注册送100刀公益站{i}', 'created_at': '2026-10-05T01:00:00Z'}
               for i in range(5)]
 _ld_good = json.dumps({'topic_list': {'topics': _ld_topics}}) + ' ' * 1500  # 过 1000 字节门槛
+_orig_curl_cffi = sys.modules.get('curl_cffi')
 _orig_scrapling = sys.modules.get('scrapling')
 _orig_sleep = mod.time.sleep
 
 _ld_calls, _ld_slept, _ld_kwargs = [], [], []
 mod.time.sleep = lambda s: _ld_slept.append(s)
 
-# ① 首次 429 → 退避一次后成功：两页都要拿到
-def _f_429_then_ok(url, headless=True, timeout=0, **kwargs):
+
+def _use_curl(fn):
+    """Inject a fake curl_cffi whose requests.get is fn."""
+    sys.modules['curl_cffi'] = types.SimpleNamespace(
+        requests=types.SimpleNamespace(get=fn))
+
+
+def _clear_ld():
+    mod.FETCH_ERRORS.clear()
+    _ld_calls.clear()
+    _ld_slept.clear()
+    _ld_kwargs.clear()
+
+
+# ① 首次 403（CF 挑战）→ 退避 15s 后成功：两页都要拿到
+def _c_403_then_ok(url, **kwargs):
     _ld_calls.append(url)
     _ld_kwargs.append(kwargs)
-    return _FakePage(429, 'x' * 2000) if len(_ld_calls) == 1 else _FakePage(200, _ld_good)
+    return _FakeResp(403, 'x' * 2000) if len(_ld_calls) == 1 else _FakeResp(200, _ld_good)
 
 
-sys.modules['scrapling'] = types.SimpleNamespace(
-    StealthyFetcher=types.SimpleNamespace(fetch=_f_429_then_ok))
-mod.FETCH_ERRORS.clear()
-_ld_calls.clear()
-_ld_slept.clear()
+_use_curl(_c_403_then_ok)
+_clear_ld()
 _rows = _real_fetch_linuxdo_welfare()
-check(len(_rows) == 10, 'a 429 on the first attempt is retried and the page is recovered',
+check(len(_rows) == 10, 'a Cloudflare 403 on the first attempt is retried (15s) and the page is recovered',
       f'{len(_rows)} rows')
-check(_ld_slept == [30], 'the retry waits before re-requesting (not a hot loop)', _ld_slept)
+check(_ld_slept == [15], 'the 403 retry waits 15s before re-requesting (not a hot loop)', _ld_slept)
+check(all(k.get('impersonate') == 'chrome' for k in _ld_kwargs),
+      'the list fetch impersonates Chrome TLS fingerprint via curl_cffi',
+      f'{_ld_kwargs}')
 
-# ② 一直 429 → 放弃并停止，不再去打第二页（也不该被记成「status=200 失败」）
-def _f_always_429(url, headless=True, timeout=0, **kwargs):
+# ② 首次 429 → 等 30s 重试并恢复
+def _c_429_then_ok(url, **kwargs):
     _ld_calls.append(url)
-    _ld_kwargs.append(kwargs)
-    return _FakePage(429, 'x' * 2000)
+    return _FakeResp(429, 'x' * 2000) if len(_ld_calls) == 1 else _FakeResp(200, _ld_good)
 
 
-sys.modules['scrapling'] = types.SimpleNamespace(
-    StealthyFetcher=types.SimpleNamespace(fetch=_f_always_429))
-mod.FETCH_ERRORS.clear()
-_ld_calls.clear()
-_ld_slept.clear()
+_use_curl(_c_429_then_ok)
+_clear_ld()
 _rows = _real_fetch_linuxdo_welfare()
-check(_rows == [], 'a persistent 429 yields no rows rather than garbage', len(_rows))
-check(len(_ld_calls) == 2, 'after a persistent 429 page 1 gives up (2 attempts, no page 2)',
-      len(_ld_calls))
+check(len(_rows) == 10 and _ld_slept == [30],
+      'a 429 is retried after 30s (not a hot loop)', f'{len(_rows)} rows, slept={_ld_slept}')
 
-# ③ 全 200 → 恰好两页两次请求、零睡眠（重试不能拖慢正常路径）
-def _f_ok(url, headless=True, timeout=0, **kwargs):
+# ③ 一直 403 → 试满 4 次后放弃并停止，不再去打第二页
+def _c_always_403(url, **kwargs):
+    _ld_calls.append(url)
+    return _FakeResp(403, 'x' * 2000)
+
+
+_use_curl(_c_always_403)
+_clear_ld()
+_rows = _real_fetch_linuxdo_welfare()
+check(_rows == [], 'a persistent 403 yields no rows rather than garbage', len(_rows))
+check(len(_ld_calls) == 4 and len(_ld_slept) == 3,
+      'after a persistent challenge page 1 gives up (4 attempts, no page 2)',
+      f'{len(_ld_calls)} requests, slept={_ld_slept}')
+
+# ④ 全 200 → 恰好两页两次请求、零睡眠（重试不能拖慢正常路径）
+def _c_ok(url, **kwargs):
     _ld_calls.append(url)
     _ld_kwargs.append(kwargs)
-    return _FakePage(200, _ld_good)
+    return _FakeResp(200, _ld_good)
 
 
-sys.modules['scrapling'] = types.SimpleNamespace(
-    StealthyFetcher=types.SimpleNamespace(fetch=_f_ok))
-mod.FETCH_ERRORS.clear()
-_ld_calls.clear()
-_ld_slept.clear()
-_ld_kwargs.clear()
+_use_curl(_c_ok)
+_clear_ld()
 _rows = _real_fetch_linuxdo_welfare()
 check(len(_rows) == 10 and len(_ld_calls) == 2 and not _ld_slept,
       'the healthy path fetches each page exactly once and never sleeps',
       f'{len(_rows)} rows, {len(_ld_calls)} requests, slept={_ld_slept}')
-# 2026-12-08：linux.do 的 Cloudflare 只放行真实 Chrome，自带 Chromium 一律 429。
-# 把「必须带 real_chrome=True」钉在这里，防止有人把这行删回去造成全源静默。
-check(all(k.get('real_chrome') is True for k in _ld_kwargs),
-      'linux.do fetch must use the real Chrome binary (CF only passes it)',
-      f'{_ld_kwargs}')
 
-# ④ 开关关掉时必须直接返回、一个请求都不发（CI 靠这条不把 linux.do 打成红灯；
+# ⑤ curl_cffi 装不上 → 退回 Scrapling StealthyFetcher（仍带 real_chrome=True）
+sys.modules['curl_cffi'] = None
+_sc_kwargs = []
+
+
+def _s_ok(url, headless=True, timeout=0, **kwargs):
+    _ld_calls.append(url)
+    _sc_kwargs.append(kwargs)
+    return _FakePage(200, _ld_good)
+
+
+sys.modules['scrapling'] = types.SimpleNamespace(
+    StealthyFetcher=types.SimpleNamespace(fetch=_s_ok))
+_clear_ld()
+_rows = _real_fetch_linuxdo_welfare()
+check(len(_rows) == 10 and len(_ld_calls) == 2 and not _ld_slept,
+      'without curl_cffi the Scrapling fallback still fetches both pages',
+      f'{len(_rows)} rows, {len(_ld_calls)} requests')
+check(all(k.get('real_chrome') is True for k in _sc_kwargs),
+      'the Scrapling fallback still uses the real Chrome binary',
+      f'{_sc_kwargs}')
+
+# ⑥ 开关关掉时必须直接返回、一个请求都不发（CI 靠这条不把 linux.do 打成红灯；
 #   同时把「环境变量确实被尊重」这件事钉住，免得哪天有人把开关挪走还以为 CI 是安全的）
 os.environ['LINUXDO_ENABLED'] = '0'
-mod.FETCH_ERRORS.clear()
-_ld_calls.clear()
+_clear_ld()
 _rows = _real_fetch_linuxdo_welfare()
 check(_rows == [] and not _ld_calls,
       'LINUXDO_ENABLED=0 skips the source without issuing any request',
@@ -628,6 +674,10 @@ else:
     os.environ['LINUXDO_ENABLED'] = _ambient_linuxdo
 
 mod.time.sleep = _orig_sleep
+if _orig_curl_cffi is not None:
+    sys.modules['curl_cffi'] = _orig_curl_cffi
+else:
+    sys.modules.pop('curl_cffi', None)
 if _orig_scrapling is not None:
     sys.modules['scrapling'] = _orig_scrapling
 else:

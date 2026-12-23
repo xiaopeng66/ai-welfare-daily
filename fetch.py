@@ -1222,11 +1222,36 @@ def fetch_nodeloc() -> list:
     return all_topics
 
 
-def fetch_linuxdo_welfare() -> list:
-    """Fetch linux.do /c/welfare/36 via Scrapling StealthyFetcher.
+def _linuxdo_proxy():
+    """linux.do 请求要用的代理（{"http": url, "https": url}）；找不到代理时返回 None。
 
-    linux.do is behind Cloudflare; plain urllib gets a challenge page.
-    Scrapling's StealthyFetcher uses patchright (stealth Playwright) to pass.
+    2026-12-23 实测：本机到 linux.do 直连被黑洞（curl 28 超时 21s），必须经 FlClash。
+    环境里有 HTTP(S)_PROXY 就用它（Hermes / ZCode 会传下来）；计划任务的
+    cmd→powershell→python 链路里没有这些变量，所以再探一下 Clash 的混合端口 7890
+    （历史默认 7897 也留着）—— Chrome 会读 Windows 系统代理，curl_cffi 不会。
+    """
+    for name in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+        val = (os.environ.get(name) or "").strip()
+        if val:
+            return {"http": val, "https": val}
+    import socket
+    for port in (7890, 7897):
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                return {"http": f"http://127.0.0.1:{port}", "https": f"http://127.0.0.1:{port}"}
+        except OSError:
+            continue
+    return None
+
+
+def fetch_linuxdo_welfare() -> list:
+    """Fetch linux.do /c/welfare/36 (Discourse JSON).
+
+    2026-12-23：linux.do 的 Cloudflare 现在对自动化 Chrome（Scrapling StealthyFetcher，
+    headless 与否都一样）的栏目接口一律给 managed challenge —— 307→403「Just a moment」，
+    26/26 轮全失败；而对 curl_cffi 模拟的 Chrome TLS/H2 指纹放行（实测连过 5 个请求，
+    第 6 个才被挑战，被挑战后约 15 秒恢复 200）。所以列表改走 curl_cffi（快、不用起
+    浏览器），装不上 curl_cffi 时退回旧的 Scrapling StealthyFetcher 路径。
 
     Uses CSS selectors on the rendered page to extract topic links, then
     parses escaped JSON in the HTML for created_at timestamps.
@@ -1240,13 +1265,30 @@ def fetch_linuxdo_welfare() -> list:
         return []
 
     try:
-        from scrapling import StealthyFetcher
+        from curl_cffi import requests as curl_requests
     except ImportError:
-        print("[warn] linux.do: scrapling not installed, skipping", file=sys.stderr)
-        FETCH_ERRORS.append("linux.do: scrapling not installed")
-        return []
+        curl_requests = None
 
+    stealth_fetch = None
+    if curl_requests is None:
+        try:
+            from scrapling import StealthyFetcher
+        except ImportError:
+            print("[warn] linux.do: scrapling not installed, skipping", file=sys.stderr)
+            FETCH_ERRORS.append("linux.do: scrapling not installed")
+            return []
+
+        def stealth_fetch(url):
+            # 2026-12-08：Scrapling 自带的 Chromium 指纹已被 linux.do 的
+            # Cloudflare 识别（403/429「Just a moment」）；换真实 Chrome 曾经 200
+            # 直过，2026-12-23 起这条路也吃挑战了 → 仅作 curl_cffi 缺失时的兜底。
+            page = StealthyFetcher.fetch(url, headless=True, real_chrome=True, timeout=90000)
+            body = page.body if isinstance(page.body, str) else page.body.decode("utf-8", "replace")
+            return page.status, body
+
+    proxy = _linuxdo_proxy() if curl_requests is not None else None
     all_topics = []
+    attempts = 4
 
     for page_num in range(1, 3):
         url = f"{BASE_LINUXDO}/c/welfare/36.json"
@@ -1259,43 +1301,44 @@ def fetch_linuxdo_welfare() -> list:
         # a whole page (the run still "succeeds" and merges what it has, so
         # nothing goes red). Fetching the same page again normally works, and
         # the retry cost is paid only by the runs that were losing data.
+        # 2026-12-23：Cloudflare 的 managed challenge 回 403（不是 429）且冷却约
+        # 15 秒，所以 403 也要重试、等 15 秒。
         raw = None
-        for attempt in (1, 2):
+        for attempt in range(1, attempts + 1):
             try:
-                # 2026-12-08：Scrapling 自带的 Chromium 指纹已被 linux.do 的
-                # Cloudflare 识别（403/429「Just a moment」）；实测换成机器上
-                # 安装的真实 Chrome（real_chrome=True）后 200 直过，且比 solver 快。
-                page = StealthyFetcher.fetch(url, headless=True, real_chrome=True, timeout=90000)
-                body = page.body if isinstance(page.body, str) else page.body.decode("utf-8", "replace")
-                if page.status == 429 and attempt == 1:
-                    print(
-                        f"[info] linux.do welfare page {page_num}: 429, retrying in 30s",
-                        file=sys.stderr,
-                    )
-                    time.sleep(30)
-                    continue
-                if page.status != 200 or len(body) < 1000:
-                    print(
-                        f"[warn] linux.do welfare page {page_num}: "
-                        f"status={page.status}, body_len={len(body)}",
-                        file=sys.stderr,
-                    )
-                    FETCH_ERRORS.append(
-                        f"linux.do welfare page {page_num}: status={page.status}"
-                    )
-                    break
-                raw = body
-                break
+                if curl_requests is not None:
+                    resp = curl_requests.get(url, impersonate="chrome", proxies=proxy, timeout=30)
+                    status, body = resp.status_code, resp.text
+                else:
+                    status, body = stealth_fetch(url)
             except Exception as e:
-                if attempt == 2:
-                    print(
-                        f"[warn] linux.do welfare page {page_num} failed: {e}",
-                        file=sys.stderr,
-                    )
+                if attempt >= attempts:
+                    print(f"[warn] linux.do welfare page {page_num} failed: {e}", file=sys.stderr)
                     FETCH_ERRORS.append(f"linux.do welfare page {page_num}: {e}")
                     break
+                time.sleep(5)
+                continue
+            if status == 200 and len(body) >= 1000:
+                raw = body
+                break
+            if attempt >= attempts:
+                print(
+                    f"[warn] linux.do welfare page {page_num}: "
+                    f"status={status}, body_len={len(body)}",
+                    file=sys.stderr,
+                )
+                FETCH_ERRORS.append(
+                    f"linux.do welfare page {page_num}: status={status}"
+                )
+                break
+            wait = 30 if status == 429 else 15
+            print(
+                f"[info] linux.do welfare page {page_num}: {status}, retrying in {wait}s",
+                file=sys.stderr,
+            )
+            time.sleep(wait)
         if raw is None:
-            # Both attempts gone: stop instead of hammering the next page.
+            # All attempts gone: stop instead of hammering the next page.
             break
 
         # Discourse JSON endpoint: topic_list.topics carries id/title/created_at
