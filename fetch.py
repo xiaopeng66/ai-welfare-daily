@@ -1289,7 +1289,7 @@ def fetch_linuxdo_welfare() -> list:
 
     proxy = _linuxdo_proxy() if curl_requests is not None else None
     all_topics = []
-    attempts = 6
+    attempts = 18
 
     for page_num in range(1, 3):
         url = f"{BASE_LINUXDO}/c/welfare/36.json"
@@ -1303,9 +1303,10 @@ def fetch_linuxdo_welfare() -> list:
         # nothing goes red). Fetching the same page again normally works, and
         # the retry cost is paid only by the runs that were losing data.
         # 2026-12-23：Cloudflare 的 managed challenge 回 403（不是 429）。实测这个
-        # 挑战是概率性的：同一指纹连续 8 次请求 = [200,403,403,403,200,403,200,200]，
-        # 大约一半放行、与等待多久无关（等 15/60 秒也照样可能 403）；所以 403 也重试、
-        # 间隔 5 秒、试满 6 次（通过概率 ~1-0.5^6），429 仍等 30 秒。
+        # 挑战成「窗口」出现：被挑战后连续 1-2 分钟全 403（实测一次 77 秒后才 200），
+        # 窗口内重试再密也没用。6 次 ×5s（25 秒）覆盖不到窗口 → 12-29 当天 page2
+        # 2/6 轮失败、page1 1/7 轮失败。改成 18 次 ×10s（≈170 秒，覆盖整个窗口），
+        # 429 仍等 30 秒。
         raw = None
         for attempt in range(1, attempts + 1):
             try:
@@ -1334,7 +1335,7 @@ def fetch_linuxdo_welfare() -> list:
                     f"linux.do welfare page {page_num}: status={status}"
                 )
                 break
-            wait = 30 if status == 429 else 5
+            wait = 30 if status == 429 else 10
             print(
                 f"[info] linux.do welfare page {page_num}: {status}, retrying in {wait}s",
                 file=sys.stderr,
